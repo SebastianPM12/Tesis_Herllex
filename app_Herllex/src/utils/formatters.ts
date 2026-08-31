@@ -14,6 +14,20 @@ export const formatDate = (value: string | null) => {
   }).format(date);
 };
 
+
+export const formatDurationMinutes = (value: number | null) => {
+  if (value === null || !Number.isFinite(value)) return "Sin datos";
+  const totalSeconds = Math.max(0, Math.round(value * 60));
+  if (totalSeconds < 60) return `${totalSeconds} s`;
+
+  const totalMinutes = Math.round(value);
+  if (totalMinutes < 60) return `${totalMinutes} min`;
+
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  if (minutes === 0) return `${hours} h`;
+  return `${hours} h ${minutes} min`;
+};
 export const priorityWeight: Record<TicketPriority, number> = {
   Baja: 1,
   Media: 2,

@@ -1,5 +1,5 @@
-import { AlertTriangle, CheckCircle2, Clock3, FolderKanban, LifeBuoy, MessageSquareReply } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { AlertTriangle, CheckCircle2, Clock3, FolderKanban, LifeBuoy, MessageSquareReply, TimerReset } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   Bar,
@@ -13,7 +13,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { PriorityBadge, StatusBadge } from "../../components/common/Badge";
+import { Badge, PriorityBadge, StatusBadge } from "../../components/common/Badge";
 import { Button } from "../../components/common/Button";
 import { Card, CardBody, CardHeader } from "../../components/common/Card";
 import { ErrorState } from "../../components/common/ErrorState";
@@ -22,47 +22,44 @@ import { Skeleton } from "../../components/common/Skeleton";
 import { ChartPanel } from "../../components/dashboard/ChartPanel";
 import { StatCard } from "../../components/dashboard/StatCard";
 import { useAuth } from "../../context/AuthContext";
-import { getDashboardStats, getTickets } from "../../services/api";
-import type { Ticket } from "../../types/ticket";
+import { getApiErrorMessage, getDashboardStats } from "../../services/api";
+import type { DashboardStats, DashboardTimeMetric } from "../../types/dashboard";
+import type { TicketListItem, TicketPriority, TicketStatus } from "../../types/ticket";
 import { toChartData } from "../../utils/formatters";
 
 const colors = ["#2563eb", "#f59e0b", "#10b981", "#64748b"];
 
 export default function TechnicianDashboard() {
   const { user } = useAuth();
-  const [stats, setStats] = useState<Awaited<ReturnType<typeof getDashboardStats>> | null>(null);
-  const [tickets, setTickets] = useState<Ticket[]>([]);
+  const [stats, setStats] = useState<DashboardStats | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const loadDashboard = useCallback(() => {
+    setLoading(true);
+    setErrorMessage(null);
+    getDashboardStats("tecnico")
+      .then(setStats)
+      .catch((error) => setErrorMessage(getApiErrorMessage(error, "No se pudo cargar el Dashboard.")))
+      .finally(() => setLoading(false));
+  }, []);
 
   useEffect(() => {
-    let active = true;
-    const technicianId = user?.id ?? "tec-01";
-    Promise.all([getDashboardStats("tecnico", technicianId), getTickets()])
-      .then(([statsResponse, ticketsResponse]) => {
-        if (!active) return;
-        setStats(statsResponse);
-        setTickets(ticketsResponse.filter((ticket) => ticket.responsableId === technicianId));
-      })
-      .catch(() => setError(true))
-      .finally(() => active && setLoading(false));
-    return () => {
-      active = false;
-    };
-  }, [user?.id]);
+    loadDashboard();
+  }, [loadDashboard]);
 
   const byStatus = useMemo(() => (stats ? toChartData(stats.byStatus) : []), [stats]);
   const byPriority = useMemo(() => (stats ? toChartData(stats.byPriority) : []), [stats]);
-  const recentTickets = tickets.slice(0, 5);
-  const criticalTickets = tickets.filter((ticket) => ticket.prioridadFinal === "Critica").slice(0, 4);
+  const recentTickets = stats?.ticketsRecientes ?? [];
+  const criticalTickets = stats?.ticketsCriticos ?? [];
 
-  if (error) return <ErrorState onRetry={() => window.location.reload()} />;
+  if (errorMessage) return <ErrorState message={errorMessage} onRetry={loadDashboard} />;
 
   return (
     <div>
       <PageHeader
-        title={`Panel tecnico, ${user?.nombre ?? "tecnico"}`}
-        description="Tickets asignados, prioridades activas y acciones de atencion."
+        title="Mi tablero tecnico"
+        description="Revisa tu carga asignada, prioridades activas y tiempos de respuesta."
         action={
           <Link to="/tecnico/tickets">
             <Button icon={<MessageSquareReply className="h-4 w-4" />} type="button">
@@ -80,12 +77,20 @@ export default function TechnicianDashboard() {
         </div>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-6">
-          <StatCard title="Tickets asignados" value={stats.total} icon={LifeBuoy} tone="blue" />
-          <StatCard title="Pendientes" value={stats.pendientes} icon={Clock3} tone="amber" />
+          <StatCard title="Tickets asignados" value={stats.ticketsAsignados} icon={LifeBuoy} tone="blue" />
+          <StatCard title="Asignados" value={stats.asignados} icon={Clock3} tone="amber" />
           <StatCard title="En proceso" value={stats.enProceso} icon={FolderKanban} tone="violet" />
           <StatCard title="Resueltos" value={stats.resueltos} icon={CheckCircle2} tone="green" />
           <StatCard title="Criticos" value={stats.criticos} icon={AlertTriangle} tone="rose" />
-          <StatCard title="Primera respuesta" value={stats.primeraRespuestaPromedio} icon={Clock3} tone="slate" />
+          <StatCard title="Primera respuesta" value={stats.primeraRespuestaPromedio} icon={TimerReset} tone="slate" detail={metricDetail(stats.tiempoPromedioPrimeraRespuesta)} />
+        </div>
+      )}
+
+      {loading || !stats ? null : (
+        <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          <StatCard title="Asignacion" value={stats.asignacionPromedio} icon={Clock3} tone="amber" detail={metricDetail(stats.tiempoPromedioAsignacion)} />
+          <StatCard title="Resolucion" value={stats.resolucionPromedio} icon={CheckCircle2} tone="green" detail={metricDetail(stats.tiempoPromedioResolucion)} />
+          <StatCard title="Clasificacion" value={stats.clasificacionPromedio} icon={FolderKanban} tone="violet" detail={metricDetail(stats.tiempoPromedioClasificacion)} />
         </div>
       )}
 
@@ -93,23 +98,7 @@ export default function TechnicianDashboard() {
         <Card>
           <CardHeader title="Mis tickets recientes" description="Ultimos tickets asignados a tu bandeja." />
           <CardBody className="p-0">
-            <div className="divide-y divide-slate-100">
-              {recentTickets.map((ticket) => (
-                <Link key={ticket.id} to={`/tecnico/tickets/${ticket.id}`} className="block px-5 py-4 transition hover:bg-slate-50">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-semibold text-slate-950">{ticket.codigo}</span>
-                        <StatusBadge status={ticket.estado} />
-                      </div>
-                      <p className="mt-2 truncate text-sm font-medium text-slate-800">{ticket.titulo}</p>
-                      <p className="text-sm text-slate-500">{ticket.cliente} - {ticket.sistema}</p>
-                    </div>
-                    <PriorityBadge priority={ticket.prioridadFinal} />
-                  </div>
-                </Link>
-              ))}
-            </div>
+            <TicketLinks tickets={recentTickets} />
           </CardBody>
         </Card>
 
@@ -130,23 +119,7 @@ export default function TechnicianDashboard() {
       <Card className="mt-6">
         <CardHeader title="Tickets criticos asignados" description="Incidencias de mayor prioridad bajo tu responsabilidad." />
         <CardBody className="p-0">
-          <div className="divide-y divide-slate-100">
-            {criticalTickets.map((ticket) => (
-              <Link key={ticket.id} to={`/tecnico/tickets/${ticket.id}`} className="block px-5 py-4 transition hover:bg-slate-50">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-semibold text-slate-950">{ticket.codigo}</span>
-                      <StatusBadge status={ticket.estado} />
-                    </div>
-                    <p className="mt-2 text-sm font-medium text-slate-800">{ticket.titulo}</p>
-                    <p className="text-sm text-slate-500">{ticket.cliente} - {ticket.sistema}</p>
-                  </div>
-                  <PriorityBadge priority={ticket.prioridadFinal} />
-                </div>
-              </Link>
-            ))}
-          </div>
+          <TicketLinks tickets={criticalTickets} />
         </CardBody>
       </Card>
 
@@ -165,4 +138,41 @@ export default function TechnicianDashboard() {
       </div>
     </div>
   );
+}
+
+function metricDetail(metric: DashboardTimeMetric) {
+  const base = `${metric.muestras} muestras`;
+  if (metric.descartadosInconsistentes > 0) return `${base}; ${metric.descartadosInconsistentes} descartadas`;
+  return base;
+}
+
+function TicketLinks({ tickets }: { tickets: TicketListItem[] }) {
+  if (tickets.length === 0) {
+    return <p className="px-5 py-8 text-sm text-slate-500">No hay tickets para mostrar.</p>;
+  }
+
+  return (
+    <div className="divide-y divide-slate-100">
+      {tickets.map((ticket) => (
+        <Link key={ticket.id} to={`/tecnico/tickets/${ticket.id}`} className="block px-5 py-4 transition hover:bg-slate-50">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-semibold text-slate-950">{ticket.codigo}</span>
+                <StatusBadge status={ticket.estado as TicketStatus} />
+              </div>
+              <p className="mt-2 truncate text-sm font-medium text-slate-800">{ticket.titulo}</p>
+              <p className="text-sm text-slate-500">{ticket.cliente} - {ticket.sistema}</p>
+            </div>
+            <PriorityPill ticket={ticket} />
+          </div>
+        </Link>
+      ))}
+    </div>
+  );
+}
+
+function PriorityPill({ ticket }: { ticket: TicketListItem }) {
+  if (!ticket.prioridadFinal) return <Badge tone="slate">Sin definir</Badge>;
+  return <PriorityBadge priority={ticket.prioridadFinal as TicketPriority} />;
 }

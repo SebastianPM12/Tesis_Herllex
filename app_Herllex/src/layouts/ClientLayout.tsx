@@ -30,7 +30,7 @@ export default function ClientLayout() {
       ) : null}
       <div className="lg:pl-72">
         <Topbar onMenuClick={() => setOpen(true)} />
-        <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+        <main className="w-full px-4 py-5 sm:px-5 lg:px-6 xl:px-8">
           <Outlet />
         </main>
       </div>

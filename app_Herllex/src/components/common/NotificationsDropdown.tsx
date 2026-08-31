@@ -1,13 +1,17 @@
-import { Bell, CheckCheck, ExternalLink } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { Bell, CheckCheck, ExternalLink, Loader2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import {
+  emitNotificationsChanged,
+  getApiErrorMessage,
   getNotifications,
   markAllNotificationsAsRead,
   markNotificationAsRead,
+  notificationsChangedEvent,
 } from "../../services/api";
 import type { Notification as AppNotification } from "../../types/notification";
+import { formatDate } from "../../utils/formatters";
 import { cn } from "../../utils/classNames";
 import { Button } from "./Button";
 
@@ -22,34 +26,69 @@ export function NotificationsDropdown() {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const loadNotifications = useCallback(() => {
+    if (!user) {
+      setNotifications([]);
+      return;
+    }
+
+    setLoading(true);
+    setErrorMessage(null);
+    getNotifications()
+      .then(setNotifications)
+      .catch((error) => setErrorMessage(getApiErrorMessage(error, "No se pudieron cargar las notificaciones.")))
+      .finally(() => setLoading(false));
+  }, [user]);
 
   useEffect(() => {
-    if (!user) return;
-    getNotifications(user.id).then(setNotifications);
-  }, [user]);
+    loadNotifications();
+  }, [loadNotifications]);
+
+  useEffect(() => {
+    if (!user || typeof window === "undefined") return;
+    window.addEventListener(notificationsChangedEvent, loadNotifications);
+    return () => window.removeEventListener(notificationsChangedEvent, loadNotifications);
+  }, [loadNotifications, user]);
 
   const unreadCount = useMemo(() => notifications.filter((notification) => !notification.leida).length, [notifications]);
   const base = user ? roleBase[user.rol] : "/login";
 
   const handleRead = async (notification: AppNotification, openTicket = false) => {
     if (!user) return;
-    const response = await markNotificationAsRead(user.id, notification.id);
-    setNotifications(response);
-    if (openTicket) {
-      navigate(`${base}/tickets/${notification.ticketId}`);
-      setOpen(false);
+
+    try {
+      if (!notification.leida) {
+        const updated = await markNotificationAsRead(notification.id);
+        setNotifications((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+        emitNotificationsChanged();
+      }
+      if (openTicket && notification.ticketId) {
+        navigate(`${base}/tickets/${notification.ticketId}`);
+        setOpen(false);
+      }
+    } catch (error) {
+      setErrorMessage(getApiErrorMessage(error, "No se pudo actualizar la notificacion."));
     }
   };
 
   const handleReadAll = async () => {
     if (!user) return;
-    const response = await markAllNotificationsAsRead(user.id);
-    setNotifications(response);
+    try {
+      await markAllNotificationsAsRead();
+      setNotifications((current) => current.map((notification) => ({ ...notification, leida: true })));
+      emitNotificationsChanged();
+    } catch (error) {
+      setErrorMessage(getApiErrorMessage(error, "No se pudieron actualizar las notificaciones."));
+    }
   };
 
   return (
     <div className="relative">
       <Button
+        aria-expanded={open}
         aria-label="Notificaciones"
         icon={<Bell className="h-4 w-4" />}
         size="icon"
@@ -68,7 +107,7 @@ export function NotificationsDropdown() {
           <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-3">
             <div>
               <p className="text-sm font-semibold text-slate-950">Notificaciones</p>
-              <p className="text-xs text-slate-500">{unreadCount} sin leer</p>
+              <p className="text-xs text-slate-500">{loading ? "Cargando..." : `${unreadCount} sin leer`}</p>
             </div>
             <Button
               icon={<CheckCheck className="h-4 w-4" />}
@@ -76,41 +115,56 @@ export function NotificationsDropdown() {
               type="button"
               variant="ghost"
               onClick={handleReadAll}
-              disabled={unreadCount === 0}
+              disabled={unreadCount === 0 || loading}
             >
               Marcar todas
             </Button>
           </div>
           <div className="max-h-96 overflow-y-auto">
-            {notifications.slice(0, 5).map((notification) => (
-              <article
-                key={notification.id}
-                className={cn("border-b border-slate-100 px-4 py-3 last:border-b-0", !notification.leida && "bg-blue-50/60")}
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold text-slate-950">{notification.titulo}</p>
-                    <p className="mt-1 text-sm leading-5 text-slate-600">{notification.mensaje}</p>
-                    <p className="mt-2 text-xs text-slate-400">{notification.fecha}</p>
+            {loading ? (
+              <div className="flex items-center justify-center gap-2 px-4 py-8 text-sm text-slate-500">
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Cargando notificaciones
+              </div>
+            ) : errorMessage ? (
+              <div className="px-4 py-6 text-sm leading-6 text-rose-700">{errorMessage}</div>
+            ) : notifications.length === 0 ? (
+              <div className="px-4 py-8 text-center text-sm text-slate-500">No tienes notificaciones.</div>
+            ) : (
+              notifications.slice(0, 5).map((notification) => (
+                <article
+                  key={notification.id}
+                  className={cn("border-b border-slate-100 px-4 py-3 last:border-b-0", !notification.leida && "bg-blue-50/60")}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-slate-950">{notification.titulo}</p>
+                      <p className="mt-1 text-sm leading-5 text-slate-600">{notification.mensaje}</p>
+                      <p className="mt-2 text-xs text-slate-400">{formatDate(notification.fechaCreacion)}</p>
+                    </div>
+                    {!notification.leida ? <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-blue-600" /> : null}
                   </div>
-                  {!notification.leida ? <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-blue-600" /> : null}
-                </div>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  <Button size="sm" type="button" variant="secondary" onClick={() => handleRead(notification)}>
-                    Marcar leida
-                  </Button>
-                  <Button
-                    icon={<ExternalLink className="h-4 w-4" />}
-                    size="sm"
-                    type="button"
-                    variant="ghost"
-                    onClick={() => handleRead(notification, true)}
-                  >
-                    Abrir ticket
-                  </Button>
-                </div>
-              </article>
-            ))}
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {!notification.leida ? (
+                      <Button size="sm" type="button" variant="secondary" onClick={() => handleRead(notification)}>
+                        Marcar leida
+                      </Button>
+                    ) : null}
+                    {notification.ticketId ? (
+                      <Button
+                        icon={<ExternalLink className="h-4 w-4" />}
+                        size="sm"
+                        type="button"
+                        variant="ghost"
+                        onClick={() => handleRead(notification, true)}
+                      >
+                        Abrir ticket
+                      </Button>
+                    ) : null}
+                  </div>
+                </article>
+              ))
+            )}
           </div>
           <div className="border-t border-slate-100 p-3">
             <Link className="block rounded-md px-3 py-2 text-center text-sm font-semibold text-blue-700 hover:bg-blue-50" to={`${base}/notificaciones`} onClick={() => setOpen(false)}>

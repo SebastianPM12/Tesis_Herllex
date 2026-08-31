@@ -6,9 +6,10 @@ import TechnicianLayout from "../layouts/TechnicianLayout";
 import Login from "../pages/auth/Login";
 import AdminClients from "../pages/admin/AdminClients";
 import AdminDashboard from "../pages/admin/AdminDashboard";
+import AdminModules from "../pages/admin/AdminModules";
 import AdminNotifications from "../pages/admin/AdminNotifications";
 import AdminReports from "../pages/admin/AdminReports";
-import AdminSettings from "../pages/admin/AdminSettings";
+import AdminProfile from "../pages/admin/AdminProfile";
 import AdminSystems from "../pages/admin/AdminSystems";
 import AdminTicketDetail from "../pages/admin/AdminTicketDetail";
 import AdminTickets from "../pages/admin/AdminTickets";
@@ -33,9 +34,19 @@ const dashboardByRole: Record<UserRole, string> = {
   admin: "/admin/dashboard",
 };
 
+function AuthLoadingScreen() {
+  return (
+    <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4 text-sm font-medium text-slate-500">
+      Validando sesion...
+    </main>
+  );
+}
+
 function ProtectedRoute({ children, role }: { children: React.ReactNode; role: UserRole }) {
-  const { user, isAuthenticated } = useAuth();
+  const { user, isAuthenticated, isLoading } = useAuth();
   const location = useLocation();
+
+  if (isLoading) return <AuthLoadingScreen />;
 
   if (!isAuthenticated) {
     return <Navigate to="/login" replace state={{ from: location }} />;
@@ -49,7 +60,8 @@ function ProtectedRoute({ children, role }: { children: React.ReactNode; role: U
 }
 
 function HomeRedirect() {
-  const { user } = useAuth();
+  const { user, isLoading } = useAuth();
+  if (isLoading) return <AuthLoadingScreen />;
   if (user) return <Navigate to={dashboardByRole[user.rol]} replace />;
   return <Navigate to="/login" replace />;
 }
@@ -105,10 +117,12 @@ export default function AppRoutes() {
         <Route path="tickets/:id" element={<AdminTicketDetail />} />
         <Route path="clientes" element={<AdminClients />} />
         <Route path="sistemas" element={<AdminSystems />} />
+        <Route path="modulos" element={<AdminModules />} />
         <Route path="usuarios" element={<AdminUsers />} />
         <Route path="reportes" element={<AdminReports />} />
         <Route path="notificaciones" element={<AdminNotifications />} />
-        <Route path="configuracion" element={<AdminSettings />} />
+        <Route path="perfil" element={<AdminProfile />} />
+        <Route path="configuracion" element={<Navigate to="/admin/perfil" replace />} />
       </Route>
       <Route path="*" element={<HomeRedirect />} />
     </Routes>

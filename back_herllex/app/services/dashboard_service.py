@@ -1,13 +1,16 @@
-from collections import Counter
-from datetime import datetime
-
 from sqlalchemy.orm import Session
 
-from app.models.ticket import Ticket
 from app.models.user import User
 from app.repositories.ticket_repository import TicketRepository
-from app.schemas.dashboard import MetricItem
+from app.schemas.dashboard import MetricItem, TimeMetric
 from app.services.ticket_service import serialize_ticket
+
+
+STATUS_PENDING = "PENDIENTE"
+STATUS_ASSIGNED = "ASIGNADO"
+STATUS_IN_PROGRESS = "EN_PROCESO"
+STATUS_RESOLVED = "RESUELTO"
+STATUS_CLOSED = "CERRADO"
 
 
 class DashboardService:
@@ -15,85 +18,92 @@ class DashboardService:
         self.tickets = TicketRepository(db)
 
     def admin_dashboard(self) -> dict:
-        tickets = self.tickets.list_for_dashboard()
+        summary = self._summary()
         return {
-            "totalTickets": len(tickets),
-            "pendientes": self._count_status(tickets, "PENDIENTE"),
-            "asignados": self._count_status(tickets, "ASIGNADO"),
-            "enProceso": self._count_status(tickets, "EN_PROCESO"),
-            "resueltos": self._count_status(tickets, "RESUELTO"),
-            "cerrados": self._count_status(tickets, "CERRADO"),
-            "criticos": sum(1 for ticket in tickets if self._is_critical(ticket)),
-            "ticketsPorEstado": self._count_by([ticket.estado.nombre for ticket in tickets]),
-            "ticketsPorCategoria": self._count_by(
-                [
-                    (ticket.categoria_final or ticket.categoria_predicha).nombre
-                    if (ticket.categoria_final or ticket.categoria_predicha)
-                    else None
-                    for ticket in tickets
-                ]
-            ),
-            "ticketsPorPrioridad": self._count_by(
-                [
-                    (ticket.prioridad_final or ticket.prioridad_sugerida).nombre
-                    if (ticket.prioridad_final or ticket.prioridad_sugerida)
-                    else None
-                    for ticket in tickets
-                ]
-            ),
-            "ticketsPorCliente": self._count_by([ticket.cliente.razon_social for ticket in tickets]),
-            "ticketsPorSistema": self._count_by([ticket.sistema.nombre for ticket in tickets]),
-            "ticketsPorTecnico": self._count_by(
-                [f"{ticket.tecnico.nombres} {ticket.tecnico.apellidos}" if ticket.tecnico else None for ticket in tickets]
-            ),
-            "ticketsPorMes": self._count_by([ticket.fecha_creacion.strftime("%Y-%m") for ticket in tickets]),
-            "tiempoPromedioClasificacion": self._average_hours(tickets, "fecha_clasificacion"),
-            "tiempoPromedioAsignacion": self._average_hours(tickets, "fecha_asignacion"),
-            "tiempoPromedioPrimeraRespuesta": self._average_hours(tickets, "fecha_primera_respuesta"),
-            "tiempoPromedioResolucion": self._average_hours(tickets, "fecha_resolucion"),
+            **summary,
+            "ticketsPorCliente": self._metric_items(self.tickets.count_by_client()),
+            "ticketsPorSistema": self._metric_items(self.tickets.count_by_system()),
+            "ticketsPorTecnico": self._metric_items(self.tickets.count_by_technician()),
+            "ticketsPorMes": self._metric_items(self.tickets.count_by_month()),
         }
 
     def technician_dashboard(self, current_user: User) -> dict:
-        tickets = self.tickets.list_by_technician(current_user.id)
+        summary = self._summary(technician_id=current_user.id)
         return {
-            "ticketsAsignados": len(tickets),
-            "pendientes": self._count_status(tickets, "PENDIENTE"),
-            "enProceso": self._count_status(tickets, "EN_PROCESO"),
-            "resueltos": self._count_status(tickets, "RESUELTO"),
-            "criticos": sum(1 for ticket in tickets if self._is_critical(ticket)),
-            "tiempoPromedioPrimeraRespuesta": self._average_hours(tickets, "fecha_primera_respuesta"),
-            "ticketsRecientes": [serialize_ticket(ticket) for ticket in tickets[:5]],
+            **summary,
+            "ticketsAsignados": summary["totalTickets"],
         }
 
     def client_dashboard(self, current_user: User) -> dict:
-        tickets = self.tickets.list_by_creator(current_user.id)
+        return self._summary(creator_id=current_user.id)
+
+    def _summary(self, creator_id: int | None = None, technician_id: int | None = None) -> dict:
+        total = self.tickets.count_dashboard_tickets(creator_id=creator_id, technician_id=technician_id)
+        status_items = self.tickets.count_by_status(creator_id=creator_id, technician_id=technician_id)
+        status_counts = {name: count for name, count in status_items}
         return {
-            "totalTickets": len(tickets),
-            "pendientes": self._count_status(tickets, "PENDIENTE"),
-            "asignados": self._count_status(tickets, "ASIGNADO"),
-            "enProceso": self._count_status(tickets, "EN_PROCESO"),
-            "resueltos": self._count_status(tickets, "RESUELTO"),
-            "cerrados": self._count_status(tickets, "CERRADO"),
-            "ticketsRecientes": [serialize_ticket(ticket) for ticket in tickets[:5]],
+            "totalTickets": total,
+            "pendientes": status_counts.get(STATUS_PENDING, 0),
+            "asignados": status_counts.get(STATUS_ASSIGNED, 0),
+            "enProceso": status_counts.get(STATUS_IN_PROGRESS, 0),
+            "resueltos": status_counts.get(STATUS_RESOLVED, 0),
+            "cerrados": status_counts.get(STATUS_CLOSED, 0),
+            "criticos": self.tickets.count_critical_final_priority(creator_id=creator_id, technician_id=technician_id),
+            "ticketsPorEstado": self._metric_items(status_items),
+            "ticketsPorCategoria": self._metric_items(
+                self.tickets.count_by_final_category(creator_id=creator_id, technician_id=technician_id)
+            ),
+            "ticketsPorPrioridad": self._metric_items(
+                self.tickets.count_by_final_priority(creator_id=creator_id, technician_id=technician_id)
+            ),
+            "tiempoPromedioClasificacion": self._time_metric(
+                "fecha_clasificacion",
+                creator_id=creator_id,
+                technician_id=technician_id,
+            ),
+            "tiempoPromedioAsignacion": self._time_metric(
+                "fecha_asignacion",
+                creator_id=creator_id,
+                technician_id=technician_id,
+            ),
+            "tiempoPromedioPrimeraRespuesta": self._time_metric(
+                "fecha_primera_respuesta",
+                creator_id=creator_id,
+                technician_id=technician_id,
+            ),
+            "tiempoPromedioResolucion": self._time_metric(
+                "fecha_resolucion",
+                creator_id=creator_id,
+                technician_id=technician_id,
+            ),
+            "ticketsRecientes": [
+                serialize_ticket(ticket)
+                for ticket in self.tickets.list_recent_for_dashboard(
+                    creator_id=creator_id,
+                    technician_id=technician_id,
+                )
+            ],
+            "ticketsCriticos": [
+                serialize_ticket(ticket)
+                for ticket in self.tickets.list_critical_for_dashboard(
+                    creator_id=creator_id,
+                    technician_id=technician_id,
+                )
+            ],
+            "mlCategoriaAccuracyPreparado": True,
         }
 
-    def _average_hours(self, tickets: list[Ticket], field_name: str) -> float | None:
-        values = []
-        for ticket in tickets:
-            end_date: datetime | None = getattr(ticket, field_name)
-            if end_date is not None:
-                values.append((end_date - ticket.fecha_creacion).total_seconds() / 3600)
-        if not values:
-            return None
-        return round(sum(values) / len(values), 2)
+    def _time_metric(self, field_name: str, creator_id: int | None = None, technician_id: int | None = None) -> TimeMetric:
+        average, samples, inconsistent = self.tickets.average_duration_minutes(
+            field_name,
+            creator_id=creator_id,
+            technician_id=technician_id,
+        )
+        return TimeMetric(
+            promedioMinutos=average,
+            muestras=samples,
+            descartadosInconsistentes=inconsistent,
+        )
 
-    def _count_by(self, values: list[str | None]) -> list[MetricItem]:
-        counter = Counter(value or "Sin dato" for value in values)
-        return [MetricItem(nombre=name, total=total) for name, total in counter.most_common()]
-
-    def _count_status(self, tickets: list[Ticket], status_name: str) -> int:
-        return sum(1 for ticket in tickets if ticket.estado.nombre == status_name)
-
-    def _is_critical(self, ticket: Ticket) -> bool:
-        priority = ticket.prioridad_final or ticket.prioridad_sugerida
-        return priority is not None and priority.nombre == "CRITICA"
+    def _metric_items(self, rows: list[tuple[str, int]]) -> list[MetricItem]:
+        return [MetricItem(nombre=name, total=total) for name, total in rows]

@@ -1,5 +1,5 @@
 import { Activity, AlarmClock, AlertTriangle, CheckCircle2, Clock3, FolderKanban, Hourglass, LifeBuoy, Lock, TimerReset } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Bar,
   BarChart,
@@ -15,32 +15,31 @@ import {
 import { ErrorState } from "../../components/common/ErrorState";
 import { PageHeader } from "../../components/common/PageHeader";
 import { Skeleton } from "../../components/common/Skeleton";
-import { Card, CardBody, CardHeader } from "../../components/common/Card";
 import { ChartPanel } from "../../components/dashboard/ChartPanel";
 import { StatCard } from "../../components/dashboard/StatCard";
-import { getDashboardStats } from "../../services/api";
+import { getApiErrorMessage, getDashboardStats } from "../../services/api";
+import type { DashboardStats, DashboardTimeMetric } from "../../types/dashboard";
 import { toChartData } from "../../utils/formatters";
 
 const colors = ["#2563eb", "#10b981", "#f59e0b", "#e11d48", "#7c3aed", "#0891b2"];
 
 export default function AdminReports() {
-  const [stats, setStats] = useState<Awaited<ReturnType<typeof getDashboardStats>> | null>(null);
+  const [stats, setStats] = useState<DashboardStats | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const loadReports = useCallback(() => {
+    setLoading(true);
+    setErrorMessage(null);
+    getDashboardStats("admin")
+      .then(setStats)
+      .catch((error) => setErrorMessage(getApiErrorMessage(error, "No se pudieron cargar los reportes.")))
+      .finally(() => setLoading(false));
+  }, []);
 
   useEffect(() => {
-    let active = true;
-    getDashboardStats("admin")
-      .then((statsResponse) => {
-        if (!active) return;
-        setStats(statsResponse);
-      })
-      .catch(() => setError(true))
-      .finally(() => active && setLoading(false));
-    return () => {
-      active = false;
-    };
-  }, []);
+    loadReports();
+  }, [loadReports]);
 
   const byStatus = useMemo(() => (stats ? toChartData(stats.byStatus) : []), [stats]);
   const byCategory = useMemo(() => (stats ? toChartData(stats.byCategory) : []), [stats]);
@@ -50,11 +49,11 @@ export default function AdminReports() {
   const byMonth = useMemo(() => (stats ? toChartData(stats.byMonth, "month") : []), [stats]);
   const byTechnician = useMemo(() => (stats ? toChartData(stats.byTechnician) : []), [stats]);
 
-  if (error) return <ErrorState onRetry={() => window.location.reload()} />;
+  if (errorMessage) return <ErrorState message={errorMessage} onRetry={loadReports} />;
 
   return (
     <div>
-      <PageHeader title="Reportes" description="Indicadores operativos y distribuciones mock para analisis de soporte." />
+      <PageHeader title="Reportes operativos" description="Analiza distribuciones, tiempos de atencion y carga del servicio con datos reales." />
 
       {loading || !stats ? (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-7">
@@ -75,12 +74,11 @@ export default function AdminReports() {
       )}
 
       {loading || !stats ? null : (
-        <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-          <StatCard title="Registro promedio" value={stats.registroPromedio} icon={Clock3} tone="blue" />
-          <StatCard title="Clasificacion" value={stats.clasificacionPromedio} icon={Activity} tone="violet" />
-          <StatCard title="Asignacion" value={stats.asignacionPromedio} icon={AlarmClock} tone="amber" />
-          <StatCard title="Primera respuesta" value={stats.primeraRespuestaPromedio} icon={TimerReset} tone="slate" />
-          <StatCard title="Resolucion" value={stats.resolucionPromedio} icon={CheckCircle2} tone="green" />
+        <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <StatCard title="Clasificacion" value={stats.clasificacionPromedio} icon={Activity} tone="violet" detail={metricDetail(stats.tiempoPromedioClasificacion)} />
+          <StatCard title="Asignacion" value={stats.asignacionPromedio} icon={AlarmClock} tone="amber" detail={metricDetail(stats.tiempoPromedioAsignacion)} />
+          <StatCard title="Primera respuesta" value={stats.primeraRespuestaPromedio} icon={TimerReset} tone="slate" detail={metricDetail(stats.tiempoPromedioPrimeraRespuesta)} />
+          <StatCard title="Resolucion" value={stats.resolucionPromedio} icon={CheckCircle2} tone="green" detail={metricDetail(stats.tiempoPromedioResolucion)} />
         </div>
       )}
 
@@ -93,39 +91,14 @@ export default function AdminReports() {
         <BarPanel title="Tickets por mes" data={byMonth} color="#7c3aed" xKey="month" />
         <BarPanel title="Tickets por tecnico" data={byTechnician} color="#0891b2" />
       </div>
-
-      {stats ? (
-        <Card className="mt-6">
-          <CardHeader
-            title="Rendimiento de clasificacion"
-            description="Metricas mock demostrativas; no representan resultados reales de investigacion."
-          />
-          <CardBody>
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              <Metric label="Accuracy" value={stats.classificationPerformance.accuracy} />
-              <Metric label="Precision" value={stats.classificationPerformance.precision} />
-              <Metric label="Recall" value={stats.classificationPerformance.recall} />
-              <Metric label="F1-score" value={stats.classificationPerformance.f1Score} />
-            </div>
-          </CardBody>
-        </Card>
-      ) : null}
     </div>
   );
 }
 
-function Metric({ label, value }: { label: string; value: number }) {
-  return (
-    <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
-      <p className="text-sm font-medium text-slate-500">{label}</p>
-      <div className="mt-3 flex items-end gap-2">
-        <p className="text-3xl font-semibold text-slate-950">{value}%</p>
-        <div className="mb-2 h-2 flex-1 rounded-full bg-slate-200">
-          <div className="h-2 rounded-full bg-blue-600" style={{ width: `${value}%` }} />
-        </div>
-      </div>
-    </div>
-  );
+function metricDetail(metric: DashboardTimeMetric) {
+  const base = `${metric.muestras} muestras`;
+  if (metric.descartadosInconsistentes > 0) return `${base}; ${metric.descartadosInconsistentes} descartadas`;
+  return base;
 }
 
 function BarPanel({

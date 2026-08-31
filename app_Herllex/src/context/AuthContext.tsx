@@ -1,47 +1,82 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
-import { login as loginRequest } from "../services/api";
+import {
+  authUnauthorizedEvent,
+  clearStoredAuthToken,
+  getCurrentUser,
+  getStoredAuthToken,
+  login as loginRequest,
+  setStoredAuthToken,
+} from "../services/api";
 import type { LoginCredentials, User } from "../types/user";
 
 interface AuthContextValue {
   user: User | null;
   isAuthenticated: boolean;
+  isLoading: boolean;
   login: (credentials: LoginCredentials) => Promise<User>;
   logout: () => void;
+  updateAuthenticatedUser: (user: User) => void;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
-const storageKey = "herlles-support-user";
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    const stored = window.localStorage.getItem(storageKey);
-    if (stored) {
-      setUser(JSON.parse(stored) as User);
-    }
+    let mounted = true;
+
+    const restoreSession = async () => {
+      const token = getStoredAuthToken();
+      if (!token) {
+        setIsLoading(false);
+        return;
+      }
+
+      try {
+        const authenticated = await getCurrentUser();
+        if (mounted) setUser(authenticated);
+      } catch {
+        clearStoredAuthToken();
+        if (mounted) setUser(null);
+      } finally {
+        if (mounted) setIsLoading(false);
+      }
+    };
+
+    const handleUnauthorized = () => {
+      clearStoredAuthToken();
+      if (mounted) setUser(null);
+    };
+
+    restoreSession();
+    window.addEventListener(authUnauthorizedEvent, handleUnauthorized);
+
+    return () => {
+      mounted = false;
+      window.removeEventListener(authUnauthorizedEvent, handleUnauthorized);
+    };
   }, []);
 
   const value = useMemo<AuthContextValue>(
     () => ({
       user,
       isAuthenticated: Boolean(user),
+      isLoading,
       login: async (credentials) => {
-        const authenticated = await loginRequest(credentials);
-        setUser(authenticated);
-        if (credentials.recordar) {
-          window.localStorage.setItem(storageKey, JSON.stringify(authenticated));
-        } else {
-          window.localStorage.removeItem(storageKey);
-        }
-        return authenticated;
+        const session = await loginRequest(credentials);
+        setStoredAuthToken(session.accessToken, credentials.recordar);
+        setUser(session.user);
+        return session.user;
       },
       logout: () => {
         setUser(null);
-        window.localStorage.removeItem(storageKey);
+        clearStoredAuthToken();
       },
+      updateAuthenticatedUser: (updatedUser) => setUser(updatedUser),
     }),
-    [user],
+    [isLoading, user],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
@@ -54,4 +89,3 @@ export function useAuth() {
   }
   return context;
 }
-

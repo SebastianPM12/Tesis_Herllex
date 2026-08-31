@@ -1,7 +1,7 @@
 from datetime import date
 
 from sqlalchemy import false, func, or_, select, text
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.models.category import Category
 from app.models.client import Client
@@ -117,6 +117,223 @@ class TicketRepository(BaseRepository[Ticket]):
             .limit(page_size)
         ).all()
         return list(tickets), total
+
+    def _dashboard_scope_filters(
+        self,
+        creator_id: int | None = None,
+        technician_id: int | None = None,
+    ) -> list:
+        filters = []
+        if creator_id is not None:
+            filters.append(Ticket.usuario_creador_id == creator_id)
+        if technician_id is not None:
+            filters.append(Ticket.tecnico_asignado_id == technician_id)
+        return filters
+
+    def _dashboard_ticket_options(self):
+        return (
+            selectinload(Ticket.cliente),
+            selectinload(Ticket.sistema),
+            selectinload(Ticket.modulo),
+            selectinload(Ticket.categoria_predicha),
+            selectinload(Ticket.categoria_final),
+            selectinload(Ticket.prioridad_sugerida),
+            selectinload(Ticket.prioridad_final),
+            selectinload(Ticket.tecnico),
+            selectinload(Ticket.estado),
+            selectinload(Ticket.usuario_creador),
+        )
+
+    def count_dashboard_tickets(
+        self,
+        creator_id: int | None = None,
+        technician_id: int | None = None,
+    ) -> int:
+        return self.db.scalar(
+            select(func.count(Ticket.id)).where(*self._dashboard_scope_filters(creator_id, technician_id))
+        ) or 0
+
+    def count_by_status(
+        self,
+        creator_id: int | None = None,
+        technician_id: int | None = None,
+    ) -> list[tuple[str, int]]:
+        total = func.count(Ticket.id)
+        rows = self.db.execute(
+            select(TicketStatus.nombre, total)
+            .select_from(Ticket)
+            .join(TicketStatus, Ticket.estado_id == TicketStatus.id)
+            .where(*self._dashboard_scope_filters(creator_id, technician_id))
+            .group_by(TicketStatus.nombre)
+            .order_by(total.desc(), TicketStatus.nombre.asc())
+        ).all()
+        return [(name, int(count)) for name, count in rows]
+
+    def count_by_final_category(
+        self,
+        creator_id: int | None = None,
+        technician_id: int | None = None,
+    ) -> list[tuple[str, int]]:
+        label = func.coalesce(Category.nombre, "SIN CLASIFICAR")
+        total = func.count(Ticket.id)
+        rows = self.db.execute(
+            select(label, total)
+            .select_from(Ticket)
+            .outerjoin(Category, Ticket.categoria_final_id == Category.id)
+            .where(*self._dashboard_scope_filters(creator_id, technician_id))
+            .group_by(label)
+            .order_by(total.desc())
+        ).all()
+        return [(name, int(count)) for name, count in rows]
+
+    def count_by_final_priority(
+        self,
+        creator_id: int | None = None,
+        technician_id: int | None = None,
+    ) -> list[tuple[str, int]]:
+        label = func.coalesce(Priority.nombre, "SIN DEFINIR")
+        total = func.count(Ticket.id)
+        rows = self.db.execute(
+            select(label, total)
+            .select_from(Ticket)
+            .outerjoin(Priority, Ticket.prioridad_final_id == Priority.id)
+            .where(*self._dashboard_scope_filters(creator_id, technician_id))
+            .group_by(label)
+            .order_by(total.desc())
+        ).all()
+        return [(name, int(count)) for name, count in rows]
+
+    def count_critical_final_priority(
+        self,
+        creator_id: int | None = None,
+        technician_id: int | None = None,
+    ) -> int:
+        return self.db.scalar(
+            select(func.count(Ticket.id))
+            .select_from(Ticket)
+            .join(Priority, Ticket.prioridad_final_id == Priority.id)
+            .where(Priority.nombre == "CRITICA", *self._dashboard_scope_filters(creator_id, technician_id))
+        ) or 0
+
+    def count_by_client(self) -> list[tuple[str, int]]:
+        total = func.count(Ticket.id)
+        rows = self.db.execute(
+            select(Client.razon_social, total)
+            .select_from(Ticket)
+            .join(Client, Ticket.cliente_id == Client.id)
+            .group_by(Client.razon_social)
+            .order_by(total.desc(), Client.razon_social.asc())
+        ).all()
+        return [(name, int(count)) for name, count in rows]
+
+    def count_by_system(
+        self,
+        creator_id: int | None = None,
+        technician_id: int | None = None,
+    ) -> list[tuple[str, int]]:
+        total = func.count(Ticket.id)
+        rows = self.db.execute(
+            select(System.nombre, total)
+            .select_from(Ticket)
+            .join(System, Ticket.sistema_id == System.id)
+            .where(*self._dashboard_scope_filters(creator_id, technician_id))
+            .group_by(System.nombre)
+            .order_by(total.desc(), System.nombre.asc())
+        ).all()
+        return [(name, int(count)) for name, count in rows]
+
+    def count_by_technician(self) -> list[tuple[str, int]]:
+        total = func.count(Ticket.id)
+        rows = self.db.execute(
+            select(User.nombres, User.apellidos, total)
+            .select_from(Ticket)
+            .outerjoin(User, Ticket.tecnico_asignado_id == User.id)
+            .group_by(User.id, User.nombres, User.apellidos)
+            .order_by(total.desc())
+        ).all()
+        result = []
+        for first_name, last_name, count in rows:
+            label = f"{first_name} {last_name}".strip() if first_name or last_name else "SIN ASIGNAR"
+            result.append((label, int(count)))
+        return result
+
+    def count_by_month(self) -> list[tuple[str, int]]:
+        if self.db.get_bind().dialect.name == "postgresql":
+            month = func.to_char(Ticket.fecha_creacion, "YYYY-MM")
+        else:
+            month = func.strftime("%Y-%m", Ticket.fecha_creacion)
+        total = func.count(Ticket.id)
+        rows = self.db.execute(
+            select(month, total)
+            .where(Ticket.fecha_creacion.is_not(None))
+            .group_by(month)
+            .order_by(month.asc())
+        ).all()
+        return [(name, int(count)) for name, count in rows]
+
+    def average_duration_minutes(
+        self,
+        field_name: str,
+        creator_id: int | None = None,
+        technician_id: int | None = None,
+    ) -> tuple[float | None, int, int]:
+        end_column = getattr(Ticket, field_name)
+        base_filters = [
+            Ticket.fecha_creacion.is_not(None),
+            end_column.is_not(None),
+            *self._dashboard_scope_filters(creator_id, technician_id),
+        ]
+        inconsistent = self.db.scalar(
+            select(func.count(Ticket.id)).where(*base_filters, end_column < Ticket.fecha_creacion)
+        ) or 0
+
+        if self.db.get_bind().dialect.name == "postgresql":
+            duration_minutes = func.extract("epoch", end_column - Ticket.fecha_creacion) / 60.0
+        else:
+            duration_minutes = (func.julianday(end_column) - func.julianday(Ticket.fecha_creacion)) * 24.0 * 60.0
+
+        avg_value, samples = self.db.execute(
+            select(func.avg(duration_minutes), func.count(Ticket.id)).where(
+                *base_filters,
+                end_column >= Ticket.fecha_creacion,
+            )
+        ).one()
+        if samples == 0 or avg_value is None:
+            return None, 0, int(inconsistent)
+        return round(float(avg_value), 2), int(samples), int(inconsistent)
+
+    def list_recent_for_dashboard(
+        self,
+        limit: int = 5,
+        creator_id: int | None = None,
+        technician_id: int | None = None,
+    ) -> list[Ticket]:
+        return list(
+            self.db.scalars(
+                select(Ticket)
+                .options(*self._dashboard_ticket_options())
+                .where(*self._dashboard_scope_filters(creator_id, technician_id))
+                .order_by(Ticket.fecha_creacion.desc())
+                .limit(limit)
+            ).all()
+        )
+
+    def list_critical_for_dashboard(
+        self,
+        limit: int = 5,
+        creator_id: int | None = None,
+        technician_id: int | None = None,
+    ) -> list[Ticket]:
+        return list(
+            self.db.scalars(
+                select(Ticket)
+                .options(*self._dashboard_ticket_options())
+                .join(Priority, Ticket.prioridad_final_id == Priority.id)
+                .where(Priority.nombre == "CRITICA", *self._dashboard_scope_filters(creator_id, technician_id))
+                .order_by(Ticket.fecha_creacion.desc())
+                .limit(limit)
+            ).all()
+        )
 
     def list_for_dashboard(self) -> list[Ticket]:
         return list(self.db.scalars(select(Ticket)).all())

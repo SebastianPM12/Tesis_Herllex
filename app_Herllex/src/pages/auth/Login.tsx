@@ -6,9 +6,10 @@ import { Card } from "../../components/common/Card";
 import { useToast } from "../../components/common/ToastProvider";
 import { FormField, inputClassName } from "../../components/forms/FormField";
 import { useAuth } from "../../context/AuthContext";
+import { getApiErrorMessage } from "../../services/api";
 
 export default function Login() {
-  const { login, user } = useAuth();
+  const { login, user, isLoading } = useAuth();
   const { notify } = useToast();
   const navigate = useNavigate();
   const [correo, setCorreo] = useState("");
@@ -17,6 +18,14 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
+
+  if (isLoading) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4 text-sm font-medium text-slate-500">
+        Validando sesion...
+      </main>
+    );
+  }
 
   if (user?.rol === "cliente") return <Navigate to="/cliente/dashboard" replace />;
   if (user?.rol === "tecnico") return <Navigate to="/tecnico/dashboard" replace />;
@@ -42,7 +51,11 @@ export default function Login() {
             : "/admin/dashboard";
       navigate(target, { replace: true });
     } catch (error) {
-      notify({ type: "error", title: "No se pudo iniciar sesion", message: "Verifica el correo y la contrasena." });
+      notify({
+        type: "error",
+        title: "No se pudo iniciar sesion",
+        message: getApiErrorMessage(error, "Verifica el correo y la contrasena."),
+      });
     } finally {
       setLoading(false);
     }
@@ -128,41 +141,6 @@ export default function Login() {
               </Button>
             </form>
 
-            <Card className="mt-6 border-slate-200 bg-slate-50 p-4 shadow-none">
-              <p className="text-sm font-semibold text-slate-900">Accesos demo</p>
-              <div className="mt-3 grid gap-2 text-sm text-slate-600">
-                <button
-                  className="rounded-md border border-slate-200 bg-white px-3 py-2 text-left transition hover:border-blue-200 hover:text-blue-700"
-                  type="button"
-                  onClick={() => {
-                    setCorreo("cliente@demo.com");
-                    setContrasena("123456");
-                  }}
-                >
-                  cliente@demo.com / 123456
-                </button>
-                <button
-                  className="rounded-md border border-slate-200 bg-white px-3 py-2 text-left transition hover:border-blue-200 hover:text-blue-700"
-                  type="button"
-                  onClick={() => {
-                    setCorreo("tecnico@herlles.com");
-                    setContrasena("123456");
-                  }}
-                >
-                  tecnico@herlles.com / 123456
-                </button>
-                <button
-                  className="rounded-md border border-slate-200 bg-white px-3 py-2 text-left transition hover:border-blue-200 hover:text-blue-700"
-                  type="button"
-                  onClick={() => {
-                    setCorreo("admin@herlles.com");
-                    setContrasena("123456");
-                  }}
-                >
-                  admin@herlles.com / 123456
-                </button>
-              </div>
-            </Card>
           </div>
         </section>
       </div>

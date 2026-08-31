@@ -1,4 +1,4 @@
-import { Menu, Search } from "lucide-react";
+import { Menu } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { Button } from "../common/Button";
 import { NotificationsDropdown } from "../common/NotificationsDropdown";
@@ -27,14 +27,7 @@ export function Topbar({ onMenuClick }: TopbarProps) {
         variant="ghost"
         className="lg:hidden"
       />
-      <div className="relative hidden max-w-md flex-1 md:block">
-        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-        <input
-          className="focus-ring h-10 w-full rounded-md border border-slate-200 bg-slate-50 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400"
-          placeholder="Buscar tickets, clientes o sistemas"
-          type="search"
-        />
-      </div>
+      <div className="flex-1" />
       <div className="ml-auto flex items-center gap-3">
         <NotificationsDropdown />
         <div className="flex items-center gap-3">

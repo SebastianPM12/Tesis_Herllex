@@ -1,78 +1,80 @@
-import { AlertTriangle, FilePlus2, RefreshCw, Search } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { FilePlus2, RefreshCw, Search } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "../../components/common/Button";
 import { Card, CardBody, CardHeader } from "../../components/common/Card";
 import { EmptyState } from "../../components/common/EmptyState";
 import { ErrorState } from "../../components/common/ErrorState";
 import { PageHeader } from "../../components/common/PageHeader";
+import { SearchableSelect } from "../../components/common/SearchableSelect";
 import { Pagination } from "../../components/common/Pagination";
 import { TableSkeleton } from "../../components/common/Skeleton";
 import { Tooltip } from "../../components/common/Tooltip";
-import { TicketTable } from "../../components/tickets/TicketTable";
-import { useAuth } from "../../context/AuthContext";
 import { FormField, inputClassName } from "../../components/forms/FormField";
-import { getTickets } from "../../services/api";
-import type { Ticket, TicketPriority, TicketStatus } from "../../types/ticket";
-import { systems, ticketPriorities, ticketStatuses } from "../../utils/catalogs";
+import { TicketTable } from "../../components/tickets/TicketTable";
+import { getApiErrorMessage, getTicketList } from "../../services/api";
+import type { TicketListItem } from "../../types/ticket";
+import { ticketPriorities, ticketStatuses } from "../../utils/catalogs";
 
-const pageSize = 6;
+const pageSize = 10;
 
 export default function ClientTickets() {
-  const { user } = useAuth();
-  const [tickets, setTickets] = useState<Ticket[]>([]);
+  const [tickets, setTickets] = useState<TicketListItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [query, setQuery] = useState("");
-  const [status, setStatus] = useState<TicketStatus | "">("");
-  const [priority, setPriority] = useState<TicketPriority | "">("");
+  const [status, setStatus] = useState("");
+  const [priority, setPriority] = useState("");
   const [system, setSystem] = useState("");
   const [page, setPage] = useState(1);
+  const [totalItems, setTotalItems] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
 
-  const loadTickets = () => {
+  const loadTickets = useCallback(() => {
     setLoading(true);
-    setError(false);
-    const clientId = user?.clientId ?? "cli-01";
-    getTickets()
-      .then((response) => setTickets(response.filter((ticket) => ticket.clienteId === clientId)))
-      .catch(() => setError(true))
+    setErrorMessage(null);
+
+    getTicketList({
+      page,
+      pageSize,
+      texto: query.trim() || undefined,
+      estado: status || undefined,
+      prioridad: priority || undefined,
+      sistema: system || undefined,
+    })
+      .then((response) => {
+        setTickets(response.items);
+        setTotalItems(response.total);
+        setTotalPages(response.pages || 1);
+      })
+      .catch((error) => setErrorMessage(getApiErrorMessage(error, "No se pudieron cargar tus tickets.")))
       .finally(() => setLoading(false));
-  };
+  }, [page, priority, query, status, system]);
 
   useEffect(() => {
     loadTickets();
-  }, [user?.clientId]);
+  }, [loadTickets]);
 
-  useEffect(() => {
+  const systems = useMemo(() => uniqueOptions(tickets.map((ticket) => ticket.sistema), system), [tickets, system]);
+
+  const updateFilter = (setter: (value: string) => void) => (value: string) => {
+    setter(value);
     setPage(1);
-  }, [query, status, priority, system]);
+  };
 
-  const filtered = useMemo(() => {
-    const normalized = query.trim().toLowerCase();
-    return tickets.filter((ticket) => {
-      const matchesQuery =
-        !normalized ||
-        [ticket.codigo, ticket.titulo, ticket.sistema, ticket.modulo, ticket.categoriaFinal]
-          .join(" ")
-          .toLowerCase()
-          .includes(normalized);
-      return (
-        matchesQuery &&
-        (!status || ticket.estado === status) &&
-        (!priority || ticket.prioridadFinal === priority) &&
-        (!system || ticket.sistema === system)
-      );
-    });
-  }, [tickets, query, status, priority, system]);
-
-  const totalPages = Math.ceil(filtered.length / pageSize);
-  const paginated = filtered.slice((page - 1) * pageSize, page * pageSize);
+  const clearFilters = () => {
+    setQuery("");
+    setStatus("");
+    setPriority("");
+    setSystem("");
+    setPage(1);
+  };
 
   return (
     <div>
       <PageHeader
-        title="Mis tickets"
-        description="Consulta, filtra y revisa el avance de tus incidencias registradas."
+        title="Mis incidencias"
+        description="Busca y revisa el avance de los tickets que registraste."
         action={
           <Link to="/cliente/tickets/nuevo">
             <Button icon={<FilePlus2 className="h-4 w-4" />} type="button">
@@ -85,14 +87,9 @@ export default function ClientTickets() {
         <CardHeader
           title="Listado de incidencias"
           action={
-            <>
-              <Tooltip label="Recargar">
-                <Button icon={<RefreshCw className="h-4 w-4" />} size="icon" variant="secondary" type="button" onClick={loadTickets} />
-              </Tooltip>
-              <Tooltip label="Simular error">
-                <Button icon={<AlertTriangle className="h-4 w-4" />} size="icon" variant="secondary" type="button" onClick={() => setError(true)} />
-              </Tooltip>
-            </>
+            <Tooltip label="Recargar">
+              <Button icon={<RefreshCw className="h-4 w-4" />} size="icon" variant="secondary" type="button" onClick={loadTickets} />
+            </Tooltip>
           }
         />
         <CardBody>
@@ -100,63 +97,71 @@ export default function ClientTickets() {
             <FormField label="Buscar">
               <div className="relative">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                <input className={`${inputClassName} pl-9`} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Codigo o titulo" />
+                <input
+                  className={`${inputClassName} pl-9`}
+                  value={query}
+                  onChange={(event) => {
+                    setQuery(event.target.value);
+                    setPage(1);
+                  }}
+                  placeholder="Codigo, titulo o descripcion"
+                />
               </div>
             </FormField>
-            <FormField label="Estado">
-              <select className={inputClassName} value={status} onChange={(event) => setStatus(event.target.value as TicketStatus | "")}>
-                <option value="">Todos</option>
-                {ticketStatuses.map((item) => (
-                  <option key={item} value={item}>
-                    {item}
-                  </option>
-                ))}
-              </select>
-            </FormField>
-            <FormField label="Prioridad">
-              <select className={inputClassName} value={priority} onChange={(event) => setPriority(event.target.value as TicketPriority | "")}>
-                <option value="">Todas</option>
-                {ticketPriorities.map((item) => (
-                  <option key={item} value={item}>
-                    {item}
-                  </option>
-                ))}
-              </select>
-            </FormField>
-            <FormField label="Sistema">
-              <select className={inputClassName} value={system} onChange={(event) => setSystem(event.target.value)}>
-                <option value="">Todos</option>
-                {systems.map((item) => (
-                  <option key={item} value={item}>
-                    {item}
-                  </option>
-                ))}
-              </select>
-            </FormField>
+            <Filter label="Estado" value={status} onChange={updateFilter(setStatus)} options={ticketStatuses} allLabel="Todos" />
+            <Filter label="Prioridad" value={priority} onChange={updateFilter(setPriority)} options={ticketPriorities} allLabel="Todas" />
+            <Filter label="Sistema" value={system} onChange={updateFilter(setSystem)} options={systems} allLabel="Todos" />
           </div>
         </CardBody>
-        {error ? (
+        {errorMessage ? (
           <div className="p-5 pt-0">
-            <ErrorState onRetry={loadTickets} />
+            <ErrorState message={errorMessage} onRetry={loadTickets} />
           </div>
         ) : loading ? (
           <TableSkeleton rows={5} columns={8} />
-        ) : paginated.length === 0 ? (
+        ) : tickets.length === 0 ? (
           <div className="p-5 pt-0">
-            <EmptyState title="Sin tickets encontrados" description="Ajusta los filtros para ver mas resultados." onAction={() => {
-              setQuery("");
-              setStatus("");
-              setPriority("");
-              setSystem("");
-            }} actionLabel="Limpiar filtros" />
+            <EmptyState title="Sin tickets encontrados" description="Ajusta los filtros para ver mas resultados." onAction={clearFilters} actionLabel="Limpiar filtros" />
           </div>
         ) : (
           <>
-            <TicketTable tickets={paginated} mode="cliente" />
-            <Pagination page={page} totalPages={totalPages} totalItems={filtered.length} pageSize={pageSize} onPageChange={setPage} />
+            <TicketTable tickets={tickets} mode="cliente" />
+            <Pagination page={page} totalPages={totalPages} totalItems={totalItems} pageSize={pageSize} onPageChange={setPage} />
           </>
         )}
       </Card>
     </div>
+  );
+}
+
+function uniqueOptions(values: Array<string | null | undefined>, selected: string) {
+  const options = Array.from(new Set(values.map((value) => value?.trim()).filter((value): value is string => Boolean(value)))).sort();
+  return selected && !options.includes(selected) ? [selected, ...options] : options;
+}
+
+function Filter({
+  label,
+  value,
+  options,
+  onChange,
+  allLabel,
+}: {
+  label: string;
+  value: string;
+  options: string[];
+  onChange: (value: string) => void;
+  allLabel: string;
+}) {
+  return (
+    <FormField label={label}>
+      <SearchableSelect
+        value={value}
+        options={[{ value: "", label: allLabel }, ...options.map((option) => ({ value: option, label: option }))]}
+        placeholder={allLabel}
+        searchPlaceholder={`Buscar ${label.toLowerCase()}...`}
+        emptyMessage="Sin resultados"
+        onChange={onChange}
+      />
+    </FormField>
   );
 }

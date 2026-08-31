@@ -1,0 +1,169 @@
+import type { TicketDetail } from "../../types/ticket";
+import { formatDate } from "../../utils/formatters";
+import { Badge } from "../common/Badge";
+import { Card, CardBody, CardHeader } from "../common/Card";
+
+type BadgeTone = "blue" | "green" | "amber" | "rose" | "slate" | "violet" | "cyan";
+type CatalogKind = "category" | "priority" | "status";
+
+const toneByKind: Record<CatalogKind, Record<string, BadgeTone>> = {
+  category: {
+    error: "rose",
+    consulta: "blue",
+    requerimiento: "violet",
+    configuracion: "green",
+  },
+  priority: {
+    baja: "slate",
+    media: "cyan",
+    alta: "amber",
+    critica: "rose",
+  },
+  status: {
+    pendiente: "amber",
+    asignado: "violet",
+    en_proceso: "blue",
+    resuelto: "green",
+    cerrado: "slate",
+  },
+};
+
+function normalizeCatalogKey(value: string) {
+  return value.trim().toLowerCase().replace(/\s+/g, "_");
+}
+
+function catalogTone(kind: CatalogKind, value: string | null): BadgeTone {
+  if (!value) return "slate";
+  return toneByKind[kind][normalizeCatalogKey(value)] ?? "slate";
+}
+
+function displayValue(value: string | null | undefined, fallback = "Sin registrar") {
+  return value?.trim() || fallback;
+}
+
+function formatConfidence(value: number | null) {
+  if (value === null) return "Sin registrar";
+  const percent = value <= 1 ? value * 100 : value;
+  return `${Math.round(percent)}%`;
+}
+
+function Detail({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-md border border-slate-100 bg-slate-50 px-4 py-3">
+      <p className="text-xs font-semibold uppercase text-slate-500">{label}</p>
+      <p className="mt-1 text-sm font-semibold text-slate-900">{value}</p>
+    </div>
+  );
+}
+
+function CatalogDetail({
+  label,
+  value,
+  fallback,
+  kind,
+}: {
+  label: string;
+  value: string | null;
+  fallback: string;
+  kind: CatalogKind;
+}) {
+  const display = displayValue(value, fallback);
+
+  return (
+    <div className="rounded-md border border-slate-100 bg-slate-50 px-4 py-3">
+      <p className="text-xs font-semibold uppercase text-slate-500">{label}</p>
+      <div className="mt-2">
+        <Badge tone={catalogTone(kind, value)}>{display}</Badge>
+      </div>
+    </div>
+  );
+}
+
+export function TicketReadOnlyDetail({
+  ticket,
+  showClient = true,
+  showInternalDetails = true,
+  showSolution = true,
+  actionPanel,
+}: {
+  ticket: TicketDetail;
+  showClient?: boolean;
+  showInternalDetails?: boolean;
+  showSolution?: boolean;
+  actionPanel?: React.ReactNode;
+}) {
+  const hasSidePanel = Boolean(actionPanel || showInternalDetails || showSolution);
+
+  return (
+    <div className={hasSidePanel ? "grid gap-6 xl:grid-cols-[minmax(0,1.6fr)_minmax(320px,0.9fr)]" : "grid gap-6"}>
+      <div className="space-y-6">
+        <Card>
+          <CardHeader title="Informacion del ticket" description="Datos principales del caso." />
+          <CardBody className="space-y-5">
+            <div className="grid gap-3 md:grid-cols-2">
+              <Detail label="Codigo" value={ticket.codigo} />
+              {showClient ? <Detail label="Cliente" value={ticket.cliente} /> : null}
+              <Detail label="Solicitante" value={ticket.usuarioCreador} />
+              <Detail label="Sistema" value={ticket.sistema} />
+              <Detail label="Modulo" value={displayValue(ticket.modulo, "Sin modulo")} />
+              {showInternalDetails ? <Detail label="Tecnico" value={displayValue(ticket.tecnico, "No asignado")} /> : null}
+              <CatalogDetail label="Estado" value={ticket.estado} fallback="Pendiente" kind="status" />
+              <Detail label="Creacion" value={formatDate(ticket.fechaCreacion)} />
+            </div>
+            <div className="rounded-md border border-slate-100 bg-slate-50 px-4 py-3">
+              <p className="text-xs font-semibold uppercase text-slate-500">Titulo</p>
+              <p className="mt-1 text-base font-semibold text-slate-950">{ticket.titulo}</p>
+            </div>
+            <div className="rounded-md border border-slate-100 bg-white px-4 py-3">
+              <p className="text-xs font-semibold uppercase text-slate-500">Descripcion</p>
+              <p className="mt-2 whitespace-pre-line text-sm leading-6 text-slate-700">{ticket.descripcion}</p>
+            </div>
+          </CardBody>
+        </Card>
+
+        <Card>
+          <CardHeader title="Fechas" description="Registro de atencion disponible." />
+          <CardBody>
+            <div className="grid gap-3 md:grid-cols-2">
+              {showInternalDetails ? <Detail label="Clasificacion" value={formatDate(ticket.fechaClasificacion)} /> : null}
+              {showInternalDetails ? <Detail label="Asignacion" value={formatDate(ticket.fechaAsignacion)} /> : null}
+              <Detail label="Primera respuesta" value={formatDate(ticket.fechaPrimeraRespuesta)} />
+              <Detail label="Resolucion" value={formatDate(ticket.fechaResolucion)} />
+              <Detail label="Cierre" value={formatDate(ticket.fechaCierre)} />
+              <Detail label="Ultima actualizacion" value={formatDate(ticket.fechaUltimaActualizacion)} />
+            </div>
+          </CardBody>
+        </Card>
+      </div>
+
+      {hasSidePanel ? (
+        <div className="space-y-6">
+          {actionPanel}
+
+          {showInternalDetails ? (
+            <Card>
+              <CardHeader title="Clasificacion" description="Categoria, prioridad y area." />
+              <CardBody className="space-y-3">
+                <CatalogDetail label="Categoria final" value={ticket.categoriaFinal} fallback="Pendiente" kind="category" />
+                <CatalogDetail label="Categoria sugerida" value={ticket.categoriaPredicha} fallback="Sin sugerencia" kind="category" />
+                <CatalogDetail label="Prioridad final" value={ticket.prioridadFinal} fallback="Sin definir" kind="priority" />
+                <CatalogDetail label="Prioridad sugerida" value={ticket.prioridadSugerida} fallback="Sin sugerencia" kind="priority" />
+                <Detail label="Area sugerida" value={displayValue(ticket.areaSugerida)} />
+                <Detail label="Confianza" value={formatConfidence(ticket.confianzaClasificacion)} />
+              </CardBody>
+            </Card>
+          ) : null}
+
+          {showSolution ? (
+            <Card>
+              <CardHeader title="Solucion" description="Resultado final del caso." />
+              <CardBody>
+                <p className="whitespace-pre-line text-sm leading-6 text-slate-700">{displayValue(ticket.solucion, "Sin solucion registrada")}</p>
+              </CardBody>
+            </Card>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}

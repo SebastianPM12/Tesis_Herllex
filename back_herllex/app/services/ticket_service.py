@@ -14,6 +14,7 @@ from app.models.ticket_status import TicketStatus
 from app.models.user import User
 from app.core.exceptions import (
     BusinessRuleError,
+    ConflictError,
     ConfigurationError,
     PermissionDeniedError,
     ResourceNotFoundError,
@@ -42,9 +43,40 @@ EVENT_ASSIGNMENT = "ASIGNACION_TECNICO"
 EVENT_STATUS_CHANGE = "CAMBIO_ESTADO"
 EVENT_RESOLVED = "TICKET_RESUELTO"
 EVENT_CLOSED = "TICKET_CERRADO"
+EVENT_SOLUTION_RECORDED = "SOLUCION_REGISTRADA"
 EVENT_CLASSIFICATION_VALIDATED = "CLASIFICACION_VALIDADA"
 EVENT_PRIORITY_CHANGE = "CAMBIO_PRIORIDAD"
 EVENT_FIRST_RESPONSE = "PRIMERA_RESPUESTA"
+
+STATUS_PENDING = "PENDIENTE"
+STATUS_ASSIGNED = "ASIGNADO"
+STATUS_IN_PROGRESS = "EN_PROCESO"
+STATUS_RESOLVED = "RESUELTO"
+STATUS_CLOSED = "CERRADO"
+
+ADMIN_ALLOWED_STATUS_TRANSITIONS = {
+    STATUS_PENDING: {STATUS_ASSIGNED},
+    STATUS_ASSIGNED: {STATUS_PENDING, STATUS_IN_PROGRESS},
+    STATUS_IN_PROGRESS: {STATUS_ASSIGNED, STATUS_RESOLVED},
+    STATUS_RESOLVED: {STATUS_IN_PROGRESS, STATUS_CLOSED},
+    STATUS_CLOSED: set(),
+}
+
+TECHNICIAN_ALLOWED_STATUS_TRANSITIONS = {
+    STATUS_PENDING: set(),
+    STATUS_ASSIGNED: {STATUS_IN_PROGRESS},
+    STATUS_IN_PROGRESS: {STATUS_RESOLVED},
+    STATUS_RESOLVED: set(),
+    STATUS_CLOSED: set(),
+}
+
+CLIENT_VISIBLE_HISTORY_EVENTS = {
+    EVENT_TICKET_CREATED,
+    EVENT_STATUS_CHANGE,
+    EVENT_RESOLVED,
+    EVENT_CLOSED,
+    EVENT_FIRST_RESPONSE,
+}
 
 
 class TicketService:
@@ -124,6 +156,7 @@ class TicketService:
                 EVENT_TICKET_CREATED,
                 f"Ticket {ticket.codigo} creado por el cliente.",
             )
+            self._notify_active_admins_about_new_ticket(ticket, current_user)
             self.db.commit()
         except IntegrityError as exc:
             self.db.rollback()
@@ -135,6 +168,17 @@ class TicketService:
         self.tickets.refresh(ticket)
         return ticket
 
+    def _notify_active_admins_about_new_ticket(self, ticket: Ticket, current_user: User) -> None:
+        for admin in self.users.list_users(rol=ROLE_ADMIN, activo=True):
+            if admin.id == current_user.id:
+                continue
+            self.notifications.create_notification(
+                admin.id,
+                EVENT_TICKET_CREATED,
+                "Nuevo ticket creado",
+                f"Se registro el ticket {ticket.codigo}.",
+                ticket.id,
+            )
     def _build_pending_ticket(self, payload: TicketCreate, current_user: User, system: System, module: Module) -> Ticket:
         pending_status = self.get_required_status("PENDIENTE")
         now = utc_now()
@@ -201,19 +245,36 @@ class TicketService:
         if technician is None or role_name(technician) != ROLE_TECNICO or not technician.activo:
             raise BusinessRuleError("Solo se puede asignar un usuario tecnico activo.")
 
-        assigned_status = self.get_required_status("ASIGNADO")
+        current_status = ticket.estado.nombre
+        if current_status == STATUS_CLOSED:
+            raise ConflictError("No se puede asignar tecnico a un ticket CERRADO.")
+
+        assigned_status = self.get_required_status(STATUS_ASSIGNED)
         old_technician = user_full_name(ticket.tecnico) if ticket.tecnico else None
+        new_technician = user_full_name(technician)
+        same_technician = ticket.tecnico_asignado_id == technician.id
+        should_mark_assigned = current_status == STATUS_PENDING
+
+        if same_technician and not should_mark_assigned:
+            return ticket
+
+        now = utc_now()
         ticket.tecnico_asignado_id = technician.id
-        ticket.fecha_asignacion = utc_now()
-        ticket.estado_id = assigned_status.id
+        ticket.fecha_asignacion = now
+        ticket.fecha_actualizacion = now
+        if should_mark_assigned:
+            ticket.estado_id = assigned_status.id
+
+        action = "Ticket asignado" if old_technician is None else "Ticket reasignado"
+        description = f"{action} a {new_technician}."
         try:
             self.history.add_history(
                 ticket,
                 current_user,
                 EVENT_ASSIGNMENT,
-                f"Ticket asignado a {user_full_name(technician)}.",
+                description,
                 old_technician,
-                user_full_name(technician),
+                new_technician,
             )
             self.notifications.create_notification(
                 technician.id,
@@ -229,6 +290,37 @@ class TicketService:
         self.tickets.refresh(ticket)
         return ticket
 
+    def allowed_status_transitions_for(self, user: User) -> dict[str, set[str]]:
+        if role_name(user) == ROLE_ADMIN:
+            return ADMIN_ALLOWED_STATUS_TRANSITIONS
+        return TECHNICIAN_ALLOWED_STATUS_TRANSITIONS
+
+    def validate_status_transition(self, ticket: Ticket, status_row: TicketStatus, current_user: User) -> None:
+        old_status = ticket.estado.nombre
+        new_status = status_row.nombre
+        if old_status == new_status:
+            return
+
+        allowed_transitions = self.allowed_status_transitions_for(current_user)
+        allowed_next_states = allowed_transitions.get(old_status, set())
+        if new_status not in allowed_next_states:
+            raise ConflictError(f"No se puede cambiar el ticket de {old_status} a {new_status}.")
+
+        if new_status in {STATUS_ASSIGNED, STATUS_IN_PROGRESS, STATUS_RESOLVED} and ticket.tecnico_asignado_id is None:
+            raise ConflictError(f"No se puede cambiar el ticket a {new_status} sin tecnico asignado.")
+
+    def _normalize_existing_solution(self, solution: str | None) -> str | None:
+        if solution is None:
+            return None
+        solution_text = solution.strip()
+        return solution_text or None
+
+    def _normalize_solution_payload(self, solution: str) -> str:
+        solution_text = solution.strip()
+        if not solution_text:
+            raise ValidationInputError("La solucion no puede estar vacia.")
+        return solution_text
+
     def update_ticket_status(self, ticket_id: int, payload: TicketStatusUpdate, current_user: User) -> Ticket:
         ticket = self.get_ticket_or_404(ticket_id)
         self.ensure_can_manage_ticket(current_user, ticket)
@@ -241,20 +333,52 @@ class TicketService:
 
         old_status = ticket.estado.nombre
         new_status = status_row.nombre
-        ticket.estado_id = status_row.id
-        if payload.solucion is not None:
-            ticket.solucion = payload.solucion
+        self.validate_status_transition(ticket, status_row, current_user)
 
-        event, description = self._status_event(new_status, old_status, ticket)
+        requested_solution = self._normalize_solution_payload(payload.solucion) if payload.solucion is not None else None
+        current_solution = self._normalize_existing_solution(ticket.solucion)
+
+        if old_status == STATUS_CLOSED and requested_solution is not None:
+            raise ConflictError("No se puede modificar la solucion de un ticket CERRADO.")
+
+        if requested_solution is not None and new_status not in {STATUS_RESOLVED, STATUS_CLOSED} and old_status != STATUS_RESOLVED:
+            raise ValidationInputError("La solucion solo puede registrarse al resolver o cerrar un ticket.")
+
+        final_solution = requested_solution if requested_solution is not None else current_solution
+        if new_status in {STATUS_RESOLVED, STATUS_CLOSED} and final_solution is None:
+            raise ValidationInputError("La solucion es obligatoria para marcar el ticket como RESUELTO o CERRADO.")
+
+        status_changed = old_status != new_status
+        solution_changed = requested_solution is not None and requested_solution != current_solution
+        if not status_changed and not solution_changed:
+            return ticket
+
+        now = utc_now()
+        ticket.estado_id = status_row.id
+        ticket.fecha_actualizacion = now
+        if solution_changed:
+            ticket.solucion = requested_solution
+
         try:
-            self.history.add_history(ticket, current_user, event, description, old_status, new_status)
-            if ticket.usuario_creador_id != current_user.id and new_status in {"EN_PROCESO", "RESUELTO", "CERRADO"}:
-                self.notifications.create_notification(
-                    ticket.usuario_creador_id,
-                    event,
-                    f"Actualizacion del ticket {ticket.codigo}",
-                    description,
-                    ticket.id,
+            if status_changed:
+                event, description = self._status_event(new_status, old_status, ticket, now)
+                self.history.add_history(ticket, current_user, event, description, old_status, new_status)
+                if ticket.usuario_creador_id != current_user.id and new_status in {STATUS_IN_PROGRESS, STATUS_RESOLVED, STATUS_CLOSED}:
+                    self.notifications.create_notification(
+                        ticket.usuario_creador_id,
+                        event,
+                        f"Actualizacion del ticket {ticket.codigo}",
+                        description,
+                        ticket.id,
+                    )
+            if solution_changed:
+                self.history.add_history(
+                    ticket,
+                    current_user,
+                    EVENT_SOLUTION_RECORDED,
+                    "Solucion registrada." if current_solution is None else "Solucion actualizada.",
+                    current_solution,
+                    requested_solution,
                 )
             self.db.commit()
         except Exception:
@@ -263,12 +387,12 @@ class TicketService:
         self.tickets.refresh(ticket)
         return ticket
 
-    def _status_event(self, new_status: str, old_status: str, ticket: Ticket) -> tuple[str, str]:
-        if new_status == "RESUELTO":
-            ticket.fecha_resolucion = utc_now()
+    def _status_event(self, new_status: str, old_status: str, ticket: Ticket, now) -> tuple[str, str]:
+        if new_status == STATUS_RESOLVED:
+            ticket.fecha_resolucion = now
             return EVENT_RESOLVED, "Ticket marcado como resuelto."
-        if new_status == "CERRADO":
-            ticket.fecha_cierre = utc_now()
+        if new_status == STATUS_CLOSED:
+            ticket.fecha_cierre = now
             return EVENT_CLOSED, "Ticket cerrado."
         return EVENT_STATUS_CHANGE, f"Estado cambiado de {old_status} a {new_status}."
 
@@ -284,8 +408,14 @@ class TicketService:
         if category is None or not category.activo:
             raise ResourceNotFoundError("Categoria no encontrada.")
 
+        if ticket.categoria_final_id == category.id:
+            return ticket
+
         old_value = ticket.categoria_final.nombre if ticket.categoria_final else None
+        now = utc_now()
         ticket.categoria_final_id = category.id
+        ticket.fecha_clasificacion = now
+        ticket.fecha_actualizacion = now
         try:
             self.history.add_history(
                 ticket,
@@ -308,8 +438,13 @@ class TicketService:
         if priority is None:
             raise ResourceNotFoundError("Prioridad no encontrada.")
 
+        if ticket.prioridad_final_id == priority.id:
+            return ticket
+
         old_value = ticket.prioridad_final.nombre if ticket.prioridad_final else None
+        now = utc_now()
         ticket.prioridad_final_id = priority.id
+        ticket.fecha_actualizacion = now
         try:
             self.history.add_history(
                 ticket,
@@ -330,18 +465,28 @@ class TicketService:
         ticket = self.get_ticket_or_404(ticket_id)
         self.ensure_can_read_ticket(current_user, ticket)
 
+        if ticket.estado.nombre == STATUS_CLOSED:
+            raise ConflictError("No se pueden agregar mensajes a un ticket CERRADO.")
+
+        message_text = payload.mensaje.strip()
+        if not message_text:
+            raise ValidationInputError("El mensaje no puede estar vacio.")
+
         if role_name(current_user) == ROLE_CLIENTE and payload.es_interno:
             raise PermissionDeniedError("El cliente no puede crear mensajes internos.")
 
+        now = utc_now()
         message = TicketMessage(
             ticket_id=ticket.id,
             usuario_id=current_user.id,
-            mensaje=payload.mensaje,
+            mensaje=message_text,
             es_interno=payload.es_interno,
+            fecha=now,
         )
+        ticket.fecha_actualizacion = now
         try:
             self.messages.add(message)
-            self._register_first_response(ticket, payload, current_user)
+            self._register_first_response(ticket, payload, current_user, now)
             self._notify_public_reply(ticket, payload, current_user)
             self.db.commit()
         except Exception:
@@ -349,7 +494,6 @@ class TicketService:
             raise
         self.messages.refresh(message)
         return message
-
     def list_ticket_messages(self, ticket_id: int, current_user: User) -> list[dict]:
         ticket = self.get_ticket_or_404(ticket_id)
         self.ensure_can_read_ticket(current_user, ticket)
@@ -361,11 +505,11 @@ class TicketService:
     def list_ticket_history(self, ticket_id: int, current_user: User) -> list[dict]:
         ticket = self.get_ticket_or_404(ticket_id)
         self.ensure_can_read_ticket(current_user, ticket)
-        return [serialize_history(item) for item in sorted(ticket.historial, key=lambda item: item.fecha)]
+        return [serialize_history(item) for item in visible_history_items(ticket, current_user)]
 
-    def _register_first_response(self, ticket: Ticket, payload: TicketMessageCreate, current_user: User) -> None:
+    def _register_first_response(self, ticket: Ticket, payload: TicketMessageCreate, current_user: User, response_time) -> None:
         if role_name(current_user) == ROLE_TECNICO and not payload.es_interno and ticket.fecha_primera_respuesta is None:
-            ticket.fecha_primera_respuesta = utc_now()
+            ticket.fecha_primera_respuesta = response_time
             self.history.add_history(
                 ticket,
                 current_user,
@@ -393,6 +537,12 @@ class TicketService:
                 ticket.id,
             )
 
+
+def visible_history_items(ticket: Ticket, current_user: User | None) -> list[TicketHistory]:
+    items = sorted(ticket.historial, key=lambda item: item.fecha)
+    if current_user is not None and role_name(current_user) == ROLE_CLIENTE:
+        return [item for item in items if item.tipo_evento in CLIENT_VISIBLE_HISTORY_EVENTS]
+    return items
 
 def serialize_history(history: TicketHistory) -> dict:
     return {
@@ -464,7 +614,7 @@ def serialize_ticket(
         "fecha_actualizacion": ticket.fecha_actualizacion,
     }
     if include_history:
-        data["historial"] = [serialize_history(item) for item in sorted(ticket.historial, key=lambda item: item.fecha)]
+        data["historial"] = [serialize_history(item) for item in visible_history_items(ticket, current_user)]
     if include_messages:
         messages = sorted(ticket.mensajes, key=lambda item: item.fecha)
         if current_user is not None and role_name(current_user) == ROLE_CLIENTE:

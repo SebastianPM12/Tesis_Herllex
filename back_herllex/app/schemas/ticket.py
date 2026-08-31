@@ -70,7 +70,7 @@ class TicketAssignmentUpdate(BaseModel):
 class TicketStatusUpdate(BaseModel):
     estado_id: int | None = None
     estado: str | None = None
-    solucion: str | None = None
+    solucion: str | None = Field(default=None, max_length=5000)
 
 
 class TicketClassificationUpdate(BaseModel):
