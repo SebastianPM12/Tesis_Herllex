@@ -4,6 +4,7 @@ import AdminLayout from "../layouts/AdminLayout";
 import ClientLayout from "../layouts/ClientLayout";
 import TechnicianLayout from "../layouts/TechnicianLayout";
 import Login from "../pages/auth/Login";
+import RequiredPasswordChange from "../pages/auth/RequiredPasswordChange";
 import AdminClients from "../pages/admin/AdminClients";
 import AdminDashboard from "../pages/admin/AdminDashboard";
 import AdminModules from "../pages/admin/AdminModules";
@@ -52,6 +53,10 @@ function ProtectedRoute({ children, role }: { children: React.ReactNode; role: U
     return <Navigate to="/login" replace state={{ from: location }} />;
   }
 
+  if (user?.debeCambiarPassword) {
+    return <Navigate to="/cambiar-password" replace />;
+  }
+
   if (user?.rol !== role) {
     return <Navigate to={user ? dashboardByRole[user.rol] : "/login"} replace />;
   }
@@ -62,6 +67,7 @@ function ProtectedRoute({ children, role }: { children: React.ReactNode; role: U
 function HomeRedirect() {
   const { user, isLoading } = useAuth();
   if (isLoading) return <AuthLoadingScreen />;
+  if (user?.debeCambiarPassword) return <Navigate to="/cambiar-password" replace />;
   if (user) return <Navigate to={dashboardByRole[user.rol]} replace />;
   return <Navigate to="/login" replace />;
 }
@@ -71,6 +77,7 @@ export default function AppRoutes() {
     <Routes>
       <Route path="/" element={<HomeRedirect />} />
       <Route path="/login" element={<Login />} />
+      <Route path="/cambiar-password" element={<RequiredPasswordChange />} />
       <Route
         path="/cliente"
         element={

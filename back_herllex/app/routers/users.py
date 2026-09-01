@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from app.dependencies.database import get_db
 from app.dependencies.auth import require_admin
 from app.models.user import User
-from app.schemas.user import UserCreate, UserRead, UserUpdate
+from app.schemas.user import PasswordResetResponse, UserCreate, UserRead, UserUpdate
 from app.services.user_service import UserService
 
 
@@ -29,6 +29,15 @@ def list_technicians(_: User = Depends(require_admin), db: Session = Depends(get
 @router.post("", response_model=UserRead, status_code=status.HTTP_201_CREATED, summary="Crear usuario")
 def create_user_endpoint(payload: UserCreate, _: User = Depends(require_admin), db: Session = Depends(get_db)):
     return UserService(db).create_user(payload)
+
+
+@router.post("/{user_id}/restablecer-password", response_model=PasswordResetResponse, summary="Restablecer contrasena")
+def reset_user_password_endpoint(
+    user_id: int,
+    current_user: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    return UserService(db).reset_user_password(user_id, current_user)
 
 
 @router.get("/{user_id}", response_model=UserRead, summary="Obtener usuario")

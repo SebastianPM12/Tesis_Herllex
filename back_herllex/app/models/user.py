@@ -19,6 +19,7 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     telefono: Mapped[str | None] = mapped_column(String(30), nullable=True)
     activo: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    debe_cambiar_password: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     fecha_creacion: Mapped[datetime] = mapped_column(DateTime, default=utc_now, nullable=False)
     fecha_actualizacion: Mapped[datetime] = mapped_column(
         DateTime,

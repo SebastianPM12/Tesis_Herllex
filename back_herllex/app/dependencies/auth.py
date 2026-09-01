@@ -17,9 +17,10 @@ security_scheme = HTTPBearer(auto_error=False)
 logger = logging.getLogger("herlles.auth")
 
 
-def get_current_user(
-    credentials: HTTPAuthorizationCredentials | None = Depends(security_scheme),
-    db: Session = Depends(get_db),
+def _resolve_current_user(
+    credentials: HTTPAuthorizationCredentials | None,
+    db: Session,
+    allow_pending_password_change: bool,
 ) -> User:
     if credentials is None:
         raise AuthenticationError("Token ausente.")
@@ -39,7 +40,24 @@ def get_current_user(
     if user is None or not user.activo:
         raise AuthenticationError("Usuario inactivo o inexistente.")
 
+    if user.debe_cambiar_password and not allow_pending_password_change:
+        raise PermissionDeniedError("Debes cambiar tu contrasena antes de continuar.")
+
     return user
+
+
+def get_current_user_allow_password_change(
+    credentials: HTTPAuthorizationCredentials | None = Depends(security_scheme),
+    db: Session = Depends(get_db),
+) -> User:
+    return _resolve_current_user(credentials, db, allow_pending_password_change=True)
+
+
+def get_current_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(security_scheme),
+    db: Session = Depends(get_db),
+) -> User:
+    return _resolve_current_user(credentials, db, allow_pending_password_change=False)
 
 
 def require_roles(*allowed_roles: str) -> Callable[[User], User]:

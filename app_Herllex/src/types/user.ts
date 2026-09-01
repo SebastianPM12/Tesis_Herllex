@@ -12,6 +12,7 @@ export interface User {
   apellidos?: string;
   telefono?: string;
   activo?: boolean;
+  debeCambiarPassword?: boolean;
   fechaCreacion?: string;
   fechaActualizacion?: string;
   area?: "Frontend" | "Backend" | "Base de datos" | "Soporte" | "Administracion";
@@ -51,5 +52,27 @@ export interface UserUpdatePayload {
   correo?: string;
   telefono?: string | null;
   activo?: boolean;
-  contrasena?: string;
+}
+
+export interface ProfileUpdatePayload {
+  nombres?: string;
+  apellidos?: string;
+  correo?: string;
+  telefono?: string | null;
+}
+
+export interface PasswordChangePayload {
+  contrasena_actual: string;
+  contrasena_nueva: string;
+  contrasena_nueva_confirmacion: string;
+}
+
+export interface RequiredPasswordChangePayload {
+  contrasena_nueva: string;
+  contrasena_nueva_confirmacion: string;
+}
+
+export interface PasswordResetResult {
+  mensaje: string;
+  password_temporal: string;
 }

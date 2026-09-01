@@ -23,7 +23,7 @@ import type {
   TicketStatus,
   UpdateTicketPayload,
 } from "../types/ticket";
-import type { BackendUserRole, LoginCredentials, User, UserCreatePayload, UserListFilters, UserRole, UserUpdatePayload } from "../types/user";
+import type { BackendUserRole, LoginCredentials, PasswordChangePayload, PasswordResetResult, ProfileUpdatePayload, RequiredPasswordChangePayload, User, UserCreatePayload, UserListFilters, UserRole, UserUpdatePayload } from "../types/user";
 import { formatDurationMinutes } from "../utils/formatters";
 
 const apiBaseUrl = import.meta.env.VITE_API_URL ?? "http://127.0.0.1:8000";
@@ -34,6 +34,7 @@ export const authUnauthorizedEvent = "herlles-auth-unauthorized";
 interface BackendUser {
   id: number;
   cliente_id: number | null;
+  cliente?: string | null;
   rol_id: number;
   rol: string;
   nombres: string;
@@ -42,6 +43,7 @@ interface BackendUser {
   correo: string;
   telefono?: string | null;
   activo: boolean;
+  debe_cambiar_password: boolean;
   fecha_creacion: string;
   fecha_actualizacion: string;
 }
@@ -111,6 +113,7 @@ function mapBackendUser(user: BackendUser): User {
   return {
     id: String(user.id),
     clientId: user.cliente_id !== null ? String(user.cliente_id) : undefined,
+    empresa: user.cliente ?? undefined,
     backendRol,
     rolId: user.rol_id,
     rol: roleMap[backendRol],
@@ -120,6 +123,7 @@ function mapBackendUser(user: BackendUser): User {
     correo: user.correo,
     telefono: user.telefono ?? undefined,
     activo: user.activo,
+    debeCambiarPassword: user.debe_cambiar_password,
     estado: user.activo ? "Activo" : "Inactivo",
     fechaCreacion: user.fecha_creacion,
     fechaActualizacion: user.fecha_actualizacion,
@@ -190,6 +194,19 @@ export async function getCurrentUser(): Promise<User> {
   const response = await apiClient.get<BackendUser>("/api/auth/me");
   return mapBackendUser(response.data);
 }
+export async function updateCurrentUserProfile(payload: ProfileUpdatePayload): Promise<User> {
+  const response = await apiClient.patch<BackendUser>("/api/auth/me", payload);
+  return mapBackendUser(response.data);
+}
+
+export async function changeCurrentUserPassword(payload: PasswordChangePayload): Promise<void> {
+  await apiClient.patch("/api/auth/me/password", payload);
+}
+
+export async function completeRequiredPasswordChange(payload: RequiredPasswordChangePayload): Promise<User> {
+  const response = await apiClient.patch<BackendUser>("/api/auth/me/required-password", payload);
+  return mapBackendUser(response.data);
+}
 
 export async function getUsers(filters: UserListFilters = {}): Promise<User[]> {
   const response = await apiClient.get<BackendUser[]>("/api/usuarios", { params: filters });
@@ -205,6 +222,11 @@ export async function createUser(payload: UserCreatePayload): Promise<User> {
 export async function updateUser(id: string | number, payload: UserUpdatePayload): Promise<User> {
   const response = await apiClient.put<BackendUser>(`/api/usuarios/${id}`, payload);
   return mapBackendUser(response.data);
+}
+
+export async function resetUserPassword(id: string | number): Promise<PasswordResetResult> {
+  const response = await apiClient.post<PasswordResetResult>(`/api/usuarios/${id}/restablecer-password`);
+  return response.data;
 }
 
 let ticketsStore: Ticket[] = [...mockTickets];

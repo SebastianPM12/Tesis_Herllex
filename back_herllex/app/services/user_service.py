@@ -1,3 +1,5 @@
+import secrets
+
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import BusinessRuleError, ConflictError, ResourceNotFoundError
@@ -9,6 +11,13 @@ from app.repositories.client_repository import ClientRepository
 from app.repositories.user_repository import UserRepository
 from app.schemas.user import UserCreate, UserUpdate
 from app.services.auth_service import ROLE_ADMIN, ROLE_TECNICO, serialize_user
+
+
+TEMPORARY_PASSWORD_BYTES = 18
+
+
+def generate_temporary_password() -> str:
+    return secrets.token_urlsafe(TEMPORARY_PASSWORD_BYTES)
 
 
 class UserService:
@@ -42,6 +51,7 @@ class UserService:
             password_hash=get_password_hash(payload.contrasena),
             telefono=payload.telefono,
             activo=payload.activo,
+            debe_cambiar_password=False,
         )
         try:
             self.users.add(user)
@@ -65,8 +75,6 @@ class UserService:
         if "correo" in changes and changes["correo"] is not None:
             self._ensure_unique_email(changes["correo"], user.id)
             user.correo = changes["correo"].lower()
-        if "contrasena" in changes and changes["contrasena"]:
-            user.password_hash = get_password_hash(changes["contrasena"])
 
         for field in ("cliente_id", "rol_id", "nombres", "apellidos", "telefono", "activo"):
             if field in changes:
@@ -79,6 +87,28 @@ class UserService:
             raise
         self.users.refresh(user)
         return serialize_user(user)
+
+    def reset_user_password(self, user_id: int, current_user: User) -> dict[str, str]:
+        user = self.users.get_by_id(user_id)
+        if user is None:
+            raise ResourceNotFoundError("Usuario no encontrado.")
+        if user.id == current_user.id:
+            raise BusinessRuleError("Usa Mi Perfil para cambiar tu propia contrasena.")
+
+        temporary_password = generate_temporary_password()
+        user.password_hash = get_password_hash(temporary_password)
+        user.debe_cambiar_password = True
+
+        try:
+            self.db.commit()
+        except Exception:
+            self.db.rollback()
+            raise
+
+        return {
+            "mensaje": "Contrasena restablecida correctamente.",
+            "password_temporal": temporary_password,
+        }
 
     def _ensure_unique_email(self, correo: str, user_id: int | None = None) -> None:
         if self.users.email_exists(correo, exclude_user_id=user_id):

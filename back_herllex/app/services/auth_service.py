@@ -2,10 +2,11 @@ import logging
 
 from sqlalchemy.orm import Session
 
-from app.core.exceptions import AuthenticationError
-from app.core.security import create_access_token, verify_password
+from app.core.exceptions import AuthenticationError, BusinessRuleError, ConflictError, PermissionDeniedError
+from app.core.security import create_access_token, get_password_hash, verify_password
 from app.models.user import User
 from app.repositories.user_repository import UserRepository
+from app.schemas.auth import PasswordChangeRequest, ProfileUpdateRequest, RequiredPasswordChangeRequest
 
 
 ROLE_CLIENTE = "CLIENTE"
@@ -26,6 +27,7 @@ def serialize_user(user: User) -> dict:
     return {
         "id": user.id,
         "cliente_id": user.cliente_id,
+        "cliente": user.cliente.razon_social if user.cliente else None,
         "rol_id": user.rol_id,
         "rol": user.rol.nombre,
         "nombres": user.nombres,
@@ -34,6 +36,7 @@ def serialize_user(user: User) -> dict:
         "correo": user.correo,
         "telefono": user.telefono,
         "activo": user.activo,
+        "debe_cambiar_password": user.debe_cambiar_password,
         "fecha_creacion": user.fecha_creacion,
         "fecha_actualizacion": user.fecha_actualizacion,
     }
@@ -55,6 +58,68 @@ class AuthService:
         user = self.authenticate_user(correo, contrasena)
         token = create_access_token(str(user.id), {"rol": user.rol.nombre})
         return {"access_token": token, "token_type": "bearer", "user": serialize_user(user)}
+
+    def update_current_user(self, current_user: User, payload: ProfileUpdateRequest) -> dict:
+        changes = payload.model_dump(exclude_unset=True)
+
+        if "correo" in changes and changes["correo"] is not None:
+            correo = str(changes["correo"]).strip().lower()
+            if self.users.email_exists(correo, exclude_user_id=current_user.id):
+                raise ConflictError("El correo ya esta registrado.")
+            current_user.correo = correo
+
+        for field in ("nombres", "apellidos"):
+            if field in changes and changes[field] is not None:
+                setattr(current_user, field, changes[field].strip())
+
+        if "telefono" in changes:
+            current_user.telefono = changes["telefono"].strip() if changes["telefono"] else None
+
+        try:
+            self.db.commit()
+        except Exception:
+            self.db.rollback()
+            raise
+        self.users.refresh(current_user)
+        return serialize_user(current_user)
+
+    def change_current_user_password(self, current_user: User, payload: PasswordChangeRequest) -> dict[str, str]:
+        if current_user.debe_cambiar_password:
+            raise PermissionDeniedError("Debes crear una nueva contrasena antes de continuar.")
+
+        if not verify_password(payload.contrasena_actual, current_user.password_hash):
+            raise BusinessRuleError("La contrasena actual no es correcta.")
+
+        if verify_password(payload.contrasena_nueva, current_user.password_hash):
+            raise BusinessRuleError("La nueva contrasena debe ser diferente de la contrasena actual.")
+
+        current_user.password_hash = get_password_hash(payload.contrasena_nueva)
+
+        try:
+            self.db.commit()
+        except Exception:
+            self.db.rollback()
+            raise
+
+        return {"detail": "Contrasena actualizada correctamente."}
+
+    def complete_required_password_change(self, current_user: User, payload: RequiredPasswordChangeRequest) -> dict:
+        if not current_user.debe_cambiar_password:
+            raise BusinessRuleError("No hay un cambio de contrasena pendiente.")
+
+        if verify_password(payload.contrasena_nueva, current_user.password_hash):
+            raise BusinessRuleError("La nueva contrasena debe ser diferente de la contrasena temporal.")
+
+        current_user.password_hash = get_password_hash(payload.contrasena_nueva)
+        current_user.debe_cambiar_password = False
+
+        try:
+            self.db.commit()
+        except Exception:
+            self.db.rollback()
+            raise
+        self.users.refresh(current_user)
+        return serialize_user(current_user)
 
 
 def authenticate_user(db: Session, correo: str, contrasena: str) -> User | None:

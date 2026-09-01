@@ -2,7 +2,6 @@ import { Eye, EyeOff, LifeBuoy, LogIn } from "lucide-react";
 import { FormEvent, useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { Button } from "../../components/common/Button";
-import { Card } from "../../components/common/Card";
 import { useToast } from "../../components/common/ToastProvider";
 import { FormField, inputClassName } from "../../components/forms/FormField";
 import { useAuth } from "../../context/AuthContext";
@@ -27,6 +26,7 @@ export default function Login() {
     );
   }
 
+  if (user?.debeCambiarPassword) return <Navigate to="/cambiar-password" replace />;
   if (user?.rol === "cliente") return <Navigate to="/cliente/dashboard" replace />;
   if (user?.rol === "tecnico") return <Navigate to="/tecnico/dashboard" replace />;
   if (user) return <Navigate to="/admin/dashboard" replace />;
@@ -42,6 +42,12 @@ export default function Login() {
     try {
       setLoading(true);
       const authenticated = await login({ correo, contrasena, recordar });
+      if (authenticated.debeCambiarPassword) {
+        notify({ type: "warning", title: "Actualiza tu contrasena", message: "Debes crear una contrasena propia antes de continuar." });
+        navigate("/cambiar-password", { replace: true });
+        return;
+      }
+
       notify({ type: "success", title: "Bienvenido", message: `Hola, ${authenticated.nombre}.` });
       const target =
         authenticated.rol === "cliente"
@@ -89,7 +95,7 @@ export default function Login() {
 
           <div className="mx-auto max-w-md">
             <h2 className="text-2xl font-semibold text-slate-950">Iniciar sesion</h2>
-            <p className="mt-2 text-sm text-slate-500">Ingresa con un usuario demo para explorar el panel correspondiente.</p>
+            <p className="mt-2 text-sm text-slate-500">Ingresa tus credenciales para acceder al panel correspondiente.</p>
 
             <form className="mt-8 space-y-5" onSubmit={handleSubmit}>
               <FormField label="Correo electronico" error={errors.correo}>
@@ -98,7 +104,7 @@ export default function Login() {
                   type="email"
                   value={correo}
                   onChange={(event) => setCorreo(event.target.value)}
-                  placeholder="cliente@demo.com"
+                  placeholder="correo@empresa.com"
                 />
               </FormField>
               <FormField label="Contrasena" error={errors.contrasena}>
@@ -108,7 +114,7 @@ export default function Login() {
                     type={showPassword ? "text" : "password"}
                     value={contrasena}
                     onChange={(event) => setContrasena(event.target.value)}
-                    placeholder="123456"
+                    placeholder="Ingresa tu contrasena"
                   />
                   <button
                     aria-label={showPassword ? "Ocultar contrasena" : "Mostrar contrasena"}
@@ -121,26 +127,20 @@ export default function Login() {
                 </div>
               </FormField>
 
-              <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
-                <label className="flex items-center gap-2 text-slate-600">
-                  <input
-                    checked={recordar}
-                    className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
-                    type="checkbox"
-                    onChange={(event) => setRecordar(event.target.checked)}
-                  />
-                  Recordarme
-                </label>
-                <a className="font-medium text-blue-700 hover:text-blue-800" href="#recuperar">
-                  Recuperar contrasena
-                </a>
-              </div>
+              <label className="flex items-center gap-2 text-sm text-slate-600">
+                <input
+                  checked={recordar}
+                  className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                  type="checkbox"
+                  onChange={(event) => setRecordar(event.target.checked)}
+                />
+                Recordarme
+              </label>
 
               <Button className="w-full" icon={<LogIn className="h-4 w-4" />} loading={loading} type="submit">
                 Iniciar sesion
               </Button>
             </form>
-
           </div>
         </section>
       </div>

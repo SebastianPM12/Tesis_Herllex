@@ -1,6 +1,6 @@
-import { Edit3, Plus, Power, PowerOff, Search, UserCog } from "lucide-react";
+import { Copy, Edit3, KeyRound, Plus, Power, PowerOff, Search, UserCog } from "lucide-react";
 import { FormEvent, useEffect, useMemo, useState } from "react";
-import { ActionMenu } from "../../components/common/ActionMenu";
+import { ActionMenu, type ActionMenuItem } from "../../components/common/ActionMenu";
 import { Badge } from "../../components/common/Badge";
 import { Button } from "../../components/common/Button";
 import { Card, CardBody, CardHeader } from "../../components/common/Card";
@@ -14,9 +14,10 @@ import { SearchableSelect } from "../../components/common/SearchableSelect";
 import { Skeleton } from "../../components/common/Skeleton";
 import { useToast } from "../../components/common/ToastProvider";
 import { FormField, inputClassName } from "../../components/forms/FormField";
-import { createUser, getApiErrorMessage, getClients, getUsers, updateUser } from "../../services/api";
+import { useAuth } from "../../context/AuthContext";
+import { createUser, getApiErrorMessage, getClients, getUsers, resetUserPassword, updateUser } from "../../services/api";
 import type { Client } from "../../types/client";
-import type { BackendUserRole, User, UserCreatePayload, UserListFilters, UserUpdatePayload } from "../../types/user";
+import type { BackendUserRole, PasswordResetResult, User, UserCreatePayload, UserListFilters, UserUpdatePayload } from "../../types/user";
 
 const roleOptions: Array<{ value: BackendUserRole; label: string }> = [
   { value: "CLIENTE", label: "Cliente" },
@@ -83,6 +84,7 @@ function getUserClientLabel(user: User, clientsById: Map<string, Client>) {
 }
 
 export default function AdminUsers() {
+  const { user: authUser } = useAuth();
   const { notify } = useToast();
   const [users, setUsers] = useState<User[]>([]);
   const [referenceUsers, setReferenceUsers] = useState<User[]>([]);
@@ -100,6 +102,9 @@ export default function AdminUsers() {
   const [saving, setSaving] = useState(false);
   const [statusTarget, setStatusTarget] = useState<User | null>(null);
   const [statusSaving, setStatusSaving] = useState(false);
+  const [resetTarget, setResetTarget] = useState<User | null>(null);
+  const [resetSaving, setResetSaving] = useState(false);
+  const [resetResult, setResetResult] = useState<{ user: User; result: PasswordResetResult } | null>(null);
 
   const clientsById = useMemo(() => new Map(clients.map((client) => [client.id, client])), [clients]);
 
@@ -161,6 +166,7 @@ export default function AdminUsers() {
         .includes(normalized),
     );
   }, [users, query, clientsById]);
+
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const paginatedUsers = useMemo(() => {
     const currentPage = Math.min(page, totalPages);
@@ -171,6 +177,7 @@ export default function AdminUsers() {
   useEffect(() => {
     if (page > totalPages) setPage(totalPages);
   }, [page, totalPages]);
+
   const matchesCurrentFilters = (user: User) => {
     const matchesRole = roleFilter === "todos" || user.backendRol === roleFilter;
     const active = user.activo ?? user.estado !== "Inactivo";
@@ -216,7 +223,7 @@ export default function AdminUsers() {
     return Object.keys(nextErrors).length === 0;
   };
 
-  const buildPayload = (): UserCreatePayload => ({
+  const buildCreatePayload = (): UserCreatePayload => ({
     cliente_id: form.rol === "CLIENTE" ? Number(form.clienteId) : null,
     rol_id: getRoleId(form.rol) ?? 0,
     nombres: form.nombres.trim(),
@@ -227,6 +234,16 @@ export default function AdminUsers() {
     contrasena: form.contrasena,
   });
 
+  const buildUpdatePayload = (): UserUpdatePayload => ({
+    cliente_id: form.rol === "CLIENTE" ? Number(form.clienteId) : null,
+    rol_id: getRoleId(form.rol) ?? 0,
+    nombres: form.nombres.trim(),
+    apellidos: form.apellidos.trim(),
+    correo: form.correo.trim().toLowerCase(),
+    telefono: form.telefono.trim() || null,
+    activo: form.activo,
+  });
+
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
     if (!validateForm()) return;
@@ -234,17 +251,12 @@ export default function AdminUsers() {
     try {
       setSaving(true);
       if (editingUser) {
-        const payload: UserUpdatePayload = {
-          ...buildPayload(),
-          contrasena: form.contrasena.trim() || undefined,
-        };
-
-        const updated = await updateUser(editingUser.id, payload);
+        const updated = await updateUser(editingUser.id, buildUpdatePayload());
         setUsers((current) => current.map((user) => (user.id === updated.id ? updated : user)).filter(matchesCurrentFilters));
         setReferenceUsers((current) => current.map((user) => (user.id === updated.id ? updated : user)));
         notify({ type: "success", title: "Usuario actualizado", message: `${updated.nombre} fue guardado correctamente.` });
       } else {
-        const created = await createUser(buildPayload());
+        const created = await createUser(buildCreatePayload());
         setUsers((current) => (matchesCurrentFilters(created) ? [created, ...current] : current));
         setPage(1);
         setReferenceUsers((current) => [created, ...current]);
@@ -276,6 +288,36 @@ export default function AdminUsers() {
       notify({ type: "error", title: "No se pudo cambiar el estado", message: getApiErrorMessage(error) });
     } finally {
       setStatusSaving(false);
+    }
+  };
+
+  const handlePasswordReset = async () => {
+    if (!resetTarget) return;
+    const target = resetTarget;
+    try {
+      setResetSaving(true);
+      const result = await resetUserPassword(target.id);
+      const markAsPending = (current: User[]) =>
+        current.map((user) => (user.id === target.id ? { ...user, debeCambiarPassword: true } : user));
+      setUsers(markAsPending);
+      setReferenceUsers(markAsPending);
+      setResetResult({ user: target, result });
+      setResetTarget(null);
+      notify({ type: "success", title: "Contrasena restablecida", message: "La contrasena temporal fue generada." });
+    } catch (error) {
+      notify({ type: "error", title: "No se pudo restablecer", message: getApiErrorMessage(error) });
+    } finally {
+      setResetSaving(false);
+    }
+  };
+
+  const handleCopyTemporaryPassword = async () => {
+    if (!resetResult) return;
+    try {
+      await navigator.clipboard.writeText(resetResult.result.password_temporal);
+      notify({ type: "success", title: "Contrasena copiada" });
+    } catch {
+      notify({ type: "error", title: "No se pudo copiar", message: "Copia la contrasena manualmente desde el campo." });
     }
   };
 
@@ -370,69 +412,79 @@ export default function AdminUsers() {
         ) : (
           <>
             <div className="overflow-x-auto">
-            <table className="w-full min-w-[1040px] divide-y divide-slate-100 text-left text-sm">
-              <thead className="sticky top-0 z-10 bg-slate-50 text-xs uppercase text-slate-500 shadow-[0_1px_0_0_rgba(226,232,240,1)]">
-                <tr>
-                  <th className="px-5 py-3 font-semibold">Nombre</th>
-                  <th className="px-5 py-3 font-semibold">Correo</th>
-                  <th className="px-5 py-3 font-semibold">Rol</th>
-                  <th className="px-5 py-3 font-semibold">Empresa</th>
-                  <th className="px-5 py-3 font-semibold">Telefono</th>
-                  <th className="px-5 py-3 font-semibold">Estado</th>
-                  <th className="px-5 py-3 font-semibold">Creacion</th>
-                  <th className="px-5 py-3 text-right font-semibold">Acciones</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 bg-white">
-                {paginatedUsers.map((user) => {
-                  const active = user.activo ?? user.estado !== "Inactivo";
-                  return (
-                    <tr key={user.id} className="hover:bg-slate-50">
-                      <td className="px-5 py-4">
-                        <div className="flex items-center gap-3">
-                          <div className="flex h-9 w-9 items-center justify-center rounded-md bg-slate-100 text-slate-600">
-                            <UserCog className="h-4 w-4" />
+              <table className="w-full min-w-[1040px] divide-y divide-slate-100 text-left text-sm">
+                <thead className="sticky top-0 z-10 bg-slate-50 text-xs uppercase text-slate-500 shadow-[0_1px_0_0_rgba(226,232,240,1)]">
+                  <tr>
+                    <th className="px-5 py-3 font-semibold">Nombre</th>
+                    <th className="px-5 py-3 font-semibold">Correo</th>
+                    <th className="px-5 py-3 font-semibold">Rol</th>
+                    <th className="px-5 py-3 font-semibold">Empresa</th>
+                    <th className="px-5 py-3 font-semibold">Telefono</th>
+                    <th className="px-5 py-3 font-semibold">Estado</th>
+                    <th className="px-5 py-3 font-semibold">Creacion</th>
+                    <th className="px-5 py-3 text-right font-semibold">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 bg-white">
+                  {paginatedUsers.map((user) => {
+                    const active = user.activo ?? user.estado !== "Inactivo";
+                    const menuItems: ActionMenuItem[] = [
+                      {
+                        label: "Editar",
+                        icon: <Edit3 className="h-4 w-4" />,
+                        onSelect: () => openEditModal(user),
+                      },
+                      {
+                        label: active ? "Desactivar" : "Activar",
+                        icon: active ? <PowerOff className="h-4 w-4" /> : <Power className="h-4 w-4" />,
+                        tone: active ? "danger" : "default",
+                        onSelect: () => setStatusTarget(user),
+                      },
+                    ];
+
+                    if (authUser?.id !== user.id) {
+                      menuItems.splice(1, 0, {
+                        label: "Restablecer contrasena",
+                        icon: <KeyRound className="h-4 w-4" />,
+                        onSelect: () => setResetTarget(user),
+                      });
+                    }
+
+                    return (
+                      <tr key={user.id} className="hover:bg-slate-50">
+                        <td className="px-5 py-4">
+                          <div className="flex items-center gap-3">
+                            <div className="flex h-9 w-9 items-center justify-center rounded-md bg-slate-100 text-slate-600">
+                              <UserCog className="h-4 w-4" />
+                            </div>
+                            <span className="font-semibold text-slate-950">{user.nombre}</span>
                           </div>
-                          <span className="font-semibold text-slate-950">{user.nombre}</span>
-                        </div>
-                      </td>
-                      <td className="px-5 py-4 text-slate-600">{user.correo}</td>
-                      <td className="px-5 py-4">
-                        <Badge tone={user.backendRol === "ADMINISTRADOR" ? "violet" : user.backendRol === "TECNICO" ? "blue" : "cyan"}>
-                          {user.backendRol ? roleLabels[user.backendRol] : user.rol}
-                        </Badge>
-                      </td>
-                      <td className="px-5 py-4 text-slate-600">{getUserClientLabel(user, clientsById)}</td>
-                      <td className="px-5 py-4 text-slate-600">{user.telefono || "-"}</td>
-                      <td className="px-5 py-4">
-                        <Badge tone={active ? "green" : "slate"}>{active ? "Activo" : "Inactivo"}</Badge>
-                      </td>
-                      <td className="px-5 py-4 text-slate-600">{formatDate(user.fechaCreacion)}</td>
-                      <td className="px-5 py-4">
-                        <div className="flex justify-end">
-                          <ActionMenu
-                            label={`Acciones de ${user.nombre}`}
-                            items={[
-                              {
-                                label: "Editar",
-                                icon: <Edit3 className="h-4 w-4" />,
-                                onSelect: () => openEditModal(user),
-                              },
-                              {
-                                label: active ? "Desactivar" : "Activar",
-                                icon: active ? <PowerOff className="h-4 w-4" /> : <Power className="h-4 w-4" />,
-                                tone: active ? "danger" : "default",
-                                onSelect: () => setStatusTarget(user),
-                              },
-                            ]}
-                          />
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                        </td>
+                        <td className="px-5 py-4 text-slate-600">{user.correo}</td>
+                        <td className="px-5 py-4">
+                          <Badge tone={user.backendRol === "ADMINISTRADOR" ? "violet" : user.backendRol === "TECNICO" ? "blue" : "cyan"}>
+                            {user.backendRol ? roleLabels[user.backendRol] : user.rol}
+                          </Badge>
+                        </td>
+                        <td className="px-5 py-4 text-slate-600">{getUserClientLabel(user, clientsById)}</td>
+                        <td className="px-5 py-4 text-slate-600">{user.telefono || "-"}</td>
+                        <td className="px-5 py-4">
+                          <div className="flex flex-wrap gap-2">
+                            <Badge tone={active ? "green" : "slate"}>{active ? "Activo" : "Inactivo"}</Badge>
+                            {user.debeCambiarPassword ? <Badge tone="amber">Cambio requerido</Badge> : null}
+                          </div>
+                        </td>
+                        <td className="px-5 py-4 text-slate-600">{formatDate(user.fechaCreacion)}</td>
+                        <td className="px-5 py-4">
+                          <div className="flex justify-end">
+                            <ActionMenu label={`Acciones de ${user.nombre}`} items={menuItems} />
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
             <Pagination page={page} totalPages={totalPages} totalItems={filtered.length} pageSize={pageSize} onPageChange={setPage} />
           </>
@@ -531,6 +583,52 @@ export default function AdminUsers() {
         onCancel={() => setStatusTarget(null)}
         onConfirm={handleStatusChange}
       />
+
+      <ConfirmDialog
+        open={Boolean(resetTarget)}
+        title="Restablecer contrasena"
+        message={`Se generara una contrasena temporal para ${resetTarget?.nombre ?? "el usuario"}. En el proximo ingreso debera crear una contrasena nueva.`}
+        confirmText="Restablecer contrasena"
+        loading={resetSaving}
+        onCancel={() => {
+          if (!resetSaving) setResetTarget(null);
+        }}
+        onConfirm={handlePasswordReset}
+      />
+
+      {resetResult ? (
+        <Modal
+          open={Boolean(resetResult)}
+          title="Contrasena temporal generada"
+          description="Se muestra una sola vez en esta pantalla."
+          onClose={() => setResetResult(null)}
+          footer={
+            <div className="flex justify-end">
+              <Button type="button" onClick={() => setResetResult(null)}>
+                Entendido
+              </Button>
+            </div>
+          }
+        >
+          <div className="space-y-4">
+            <div>
+              <p className="text-sm font-semibold text-slate-950">{resetResult.user.nombre}</p>
+              <p className="text-sm text-slate-500">{resetResult.user.correo}</p>
+            </div>
+            <div className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+              Entrega esta contrasena por un canal seguro. No se guarda en el navegador.
+            </div>
+            <FormField label="Contrasena temporal">
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <input className={`${inputClassName} font-mono`} readOnly value={resetResult.result.password_temporal} />
+                <Button icon={<Copy className="h-4 w-4" />} type="button" variant="secondary" onClick={handleCopyTemporaryPassword}>
+                  Copiar
+                </Button>
+              </div>
+            </FormField>
+          </div>
+        </Modal>
+      ) : null}
     </div>
   );
 }
