@@ -1,6 +1,6 @@
 from sqlalchemy.orm import Session
 
-from app.core.exceptions import ConflictError, ResourceNotFoundError
+from app.core.exceptions import BusinessRuleError, ConflictError, ResourceNotFoundError
 from app.models.client import Client
 from app.repositories.client_repository import ClientRepository
 from app.schemas.client import ClientCreate, ClientUpdate
@@ -36,8 +36,11 @@ class ClientService:
     def update_client(self, client_id: int, payload: ClientUpdate) -> Client:
         client = self.get_client(client_id)
         changes = payload.model_dump(exclude_unset=True)
-        if "ruc" in changes and changes["ruc"] is not None and self.clients.ruc_exists(changes["ruc"], client.id):
-            raise ConflictError("El RUC ya esta registrado.")
+        if "ruc" in changes:
+            if changes["ruc"] is None:
+                raise BusinessRuleError("El RUC es obligatorio.")
+            if self.clients.ruc_exists(changes["ruc"], client.id):
+                raise ConflictError("El RUC ya esta registrado.")
         for field, value in changes.items():
             setattr(client, field, value)
         try:

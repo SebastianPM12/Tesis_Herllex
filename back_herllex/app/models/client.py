@@ -12,10 +12,7 @@ class Client(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     razon_social: Mapped[str] = mapped_column(String(150), nullable=False, index=True)
-    ruc: Mapped[str | None] = mapped_column(
-    String(20),
-    unique=True,
-    nullable=True,)
+    ruc: Mapped[str] = mapped_column(String(20), unique=True, nullable=False)
     correo: Mapped[str | None] = mapped_column(String(150), nullable=True)
     telefono: Mapped[str | None] = mapped_column(String(30), nullable=True)
     direccion: Mapped[str | None] = mapped_column(String(255), nullable=True)

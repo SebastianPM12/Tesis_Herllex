@@ -131,8 +131,9 @@ export default function AdminClients() {
   const validateForm = () => {
     const nextErrors: Record<string, string> = {};
     if (form.razonSocial.trim().length < 2) nextErrors.razonSocial = "Minimo 2 caracteres";
-    if (form.ruc.trim().length < 8) nextErrors.ruc = "Minimo 8 caracteres";
-    if (form.ruc.trim().length > 20) nextErrors.ruc = "Maximo 20 caracteres";
+    if (!form.ruc.trim()) nextErrors.ruc = "Ingresa el RUC";
+    else if (form.ruc.trim().length < 8) nextErrors.ruc = "Minimo 8 caracteres";
+    else if (form.ruc.trim().length > 20) nextErrors.ruc = "Maximo 20 caracteres";
     if (form.correo.trim() && !/^\S+@\S+\.\S+$/.test(form.correo.trim())) nextErrors.correo = "Ingresa un correo valido";
     setFormErrors(nextErrors);
     return Object.keys(nextErrors).length === 0;
@@ -349,8 +350,8 @@ export default function AdminClients() {
             />
           </FormField>
           <div className="grid gap-4 sm:grid-cols-2">
-            <FormField label="RUC" error={formErrors.ruc}>
-              <input className={inputClassName} value={form.ruc} onChange={(event) => setForm((current) => ({ ...current, ruc: event.target.value }))} />
+            <FormField label="RUC *" error={formErrors.ruc}>
+              <input className={inputClassName} value={form.ruc} minLength={8} maxLength={20} required onChange={(event) => setForm((current) => ({ ...current, ruc: event.target.value }))} />
             </FormField>
             <FormField label="Correo" error={formErrors.correo}>
               <input

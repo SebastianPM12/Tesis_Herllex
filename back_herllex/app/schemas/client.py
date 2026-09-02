@@ -1,6 +1,14 @@
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+
+
+def normalize_ruc(value: str | None) -> str | None:
+    if value is None:
+        return value
+    if isinstance(value, str):
+        return value.strip()
+    return value
 
 
 class ClientBase(BaseModel):
@@ -10,6 +18,11 @@ class ClientBase(BaseModel):
     telefono: str | None = Field(default=None, max_length=40)
     direccion: str | None = Field(default=None, max_length=255)
     activo: bool = True
+
+    @field_validator("ruc", mode="before")
+    @classmethod
+    def trim_ruc(cls, value: str | None) -> str | None:
+        return normalize_ruc(value)
 
 
 class ClientCreate(ClientBase):
@@ -23,6 +36,13 @@ class ClientUpdate(BaseModel):
     telefono: str | None = Field(default=None, max_length=40)
     direccion: str | None = Field(default=None, max_length=255)
     activo: bool | None = None
+
+    @field_validator("ruc", mode="before")
+    @classmethod
+    def trim_ruc(cls, value: str | None) -> str | None:
+        if value is None:
+            raise ValueError("El RUC es obligatorio.")
+        return normalize_ruc(value)
 
 
 class ClientRead(ClientBase):
