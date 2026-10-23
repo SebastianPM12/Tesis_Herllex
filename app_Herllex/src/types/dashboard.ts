@@ -11,8 +11,26 @@ export interface DashboardTimeMetric {
   descartadosInconsistentes: number;
 }
 
+export interface DashboardEvolutionItem {
+  periodo: string;
+  creados: number;
+  resueltos: number;
+}
+
+export interface TechnicianLoadItem {
+  tecnicoId: number | null;
+  tecnico: string;
+  pendientes: number;
+  asignados: number;
+  enProceso: number;
+  altaOCritica: number;
+  resueltos: number;
+  totalActivos: number;
+}
+
 export interface BackendDashboardResponse<TTicket = unknown> {
   totalTickets: number;
+  activos?: number;
   ticketsAsignados?: number;
   pendientes: number;
   asignados: number;
@@ -20,6 +38,12 @@ export interface BackendDashboardResponse<TTicket = unknown> {
   resueltos: number;
   cerrados: number;
   criticos: number;
+  altaOCritica?: number;
+  sinAsignar?: number;
+  tecnicosConCarga?: number;
+  clientesActivos?: number;
+  sistemasActivos?: number;
+  tecnicosActivos?: number;
   ticketsPorEstado: DashboardMetricItem[];
   ticketsPorCategoria: DashboardMetricItem[];
   ticketsPorPrioridad: DashboardMetricItem[];
@@ -27,9 +51,11 @@ export interface BackendDashboardResponse<TTicket = unknown> {
   ticketsPorSistema?: DashboardMetricItem[];
   ticketsPorTecnico?: DashboardMetricItem[];
   ticketsPorMes?: DashboardMetricItem[];
+  evolucion?: DashboardEvolutionItem[];
+  cargaTecnicos?: TechnicianLoadItem[];
+  ticketsAtencion?: TTicket[];
   tiempoPromedioClasificacion: DashboardTimeMetric;
   tiempoPromedioAsignacion: DashboardTimeMetric;
-  tiempoPromedioPrimeraRespuesta: DashboardTimeMetric;
   tiempoPromedioResolucion: DashboardTimeMetric;
   ticketsRecientes: TTicket[];
   ticketsCriticos: TTicket[];
@@ -39,6 +65,7 @@ export interface BackendDashboardResponse<TTicket = unknown> {
 export interface DashboardStats {
   total: number;
   totalTickets: number;
+  activos: number;
   ticketsAsignados: number;
   pendientes: number;
   asignados: number;
@@ -46,6 +73,12 @@ export interface DashboardStats {
   resueltos: number;
   cerrados: number;
   criticos: number;
+  altaOCritica: number;
+  sinAsignar: number;
+  tecnicosConCarga: number;
+  clientesActivos: number;
+  sistemasActivos: number;
+  tecnicosActivos: number;
   byStatus: Record<string, number>;
   byCategory: Record<string, number>;
   byPriority: Record<string, number>;
@@ -53,15 +86,16 @@ export interface DashboardStats {
   bySystem: Record<string, number>;
   byTechnician: Record<string, number>;
   byMonth: Record<string, number>;
+  evolution: DashboardEvolutionItem[];
+  technicianLoad: TechnicianLoadItem[];
   tiempoPromedioClasificacion: DashboardTimeMetric;
   tiempoPromedioAsignacion: DashboardTimeMetric;
-  tiempoPromedioPrimeraRespuesta: DashboardTimeMetric;
   tiempoPromedioResolucion: DashboardTimeMetric;
   clasificacionPromedio: string;
   asignacionPromedio: string;
-  primeraRespuestaPromedio: string;
   resolucionPromedio: string;
   ticketsRecientes: TicketListItem[];
   ticketsCriticos: TicketListItem[];
+  ticketsAtencion: TicketListItem[];
   mlCategoriaAccuracyPreparado: boolean;
 }

@@ -18,6 +18,7 @@ import { Button } from "./Button";
 const roleBase = {
   cliente: "/cliente",
   tecnico: "/tecnico",
+  supervisor: "/supervisor",
   admin: "/admin",
 };
 
@@ -50,7 +51,18 @@ export function NotificationsDropdown() {
   useEffect(() => {
     if (!user || typeof window === "undefined") return;
     window.addEventListener(notificationsChangedEvent, loadNotifications);
-    return () => window.removeEventListener(notificationsChangedEvent, loadNotifications);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") loadNotifications();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") loadNotifications();
+    }, 60_000);
+    return () => {
+      window.removeEventListener(notificationsChangedEvent, loadNotifications);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.clearInterval(timer);
+    };
   }, [loadNotifications, user]);
 
   const unreadCount = useMemo(() => notifications.filter((notification) => !notification.leida).length, [notifications]);
@@ -94,7 +106,7 @@ export function NotificationsDropdown() {
         size="icon"
         type="button"
         variant="secondary"
-        onClick={() => setOpen((current) => !current)}
+        onClick={() => { if (!open) loadNotifications(); setOpen((current) => !current); }}
       />
       {unreadCount > 0 ? (
         <span className="absolute -right-1 -top-1 flex min-h-5 min-w-5 items-center justify-center rounded-full bg-rose-600 px-1 text-xs font-semibold text-white">

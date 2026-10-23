@@ -1,8 +1,8 @@
 from sqlalchemy.orm import Session
 
-from app.core.security import get_password_hash
-from app.database.session import engine
-from app.models.user import User
+from app.infrastructure.security import get_password_hash
+from app.infrastructure.database.session import engine
+from app.infrastructure.database.models.user import User
 
 
 with Session(engine) as db:

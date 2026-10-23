@@ -1,4 +1,5 @@
-import { RefreshCw, Search } from "lucide-react";
+import { Plus, RefreshCw, Search } from "lucide-react";
+import { Link } from "react-router-dom";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "../../components/common/Button";
 import { Card, CardBody, CardHeader } from "../../components/common/Card";
@@ -11,6 +12,7 @@ import { TableSkeleton } from "../../components/common/Skeleton";
 import { Tooltip } from "../../components/common/Tooltip";
 import { FormField, inputClassName } from "../../components/forms/FormField";
 import { TicketTable } from "../../components/tickets/TicketTable";
+import { useTicketDataRefresh } from "../../hooks/useTicketDataRefresh";
 import { getApiErrorMessage, getTechnicians, getTicketList } from "../../services/api";
 import type { TicketListItem } from "../../types/ticket";
 import type { User } from "../../types/user";
@@ -20,7 +22,7 @@ const pageSize = 10;
 
 type FilterOption = string | SearchableSelectOption;
 
-export default function AdminTickets() {
+export default function AdminTickets({ mode = "admin" }: { mode?: "admin" | "supervisor" }) {
   const [tickets, setTickets] = useState<TicketListItem[]>([]);
   const [technicians, setTechnicians] = useState<User[]>([]);
   const [techniciansLoading, setTechniciansLoading] = useState(true);
@@ -77,6 +79,7 @@ export default function AdminTickets() {
   useEffect(() => {
     loadTickets();
   }, [loadTickets]);
+  useTicketDataRefresh(loadTickets);
 
   useEffect(() => {
     loadTechnicians();
@@ -129,7 +132,11 @@ export default function AdminTickets() {
 
   return (
     <div>
-      <PageHeader title="Bandeja de tickets" description="Filtra, prioriza y abre incidencias reales segun cliente, sistema, estado y responsable." />
+      <PageHeader
+        title={mode === "supervisor" ? "Supervision de tickets" : "Bandeja de tickets"}
+        description="Filtra, prioriza y abre incidencias reales segun cliente, sistema, estado y responsable."
+        action={mode === "admin" ? <Link to="/admin/tickets/nuevo"><Button icon={<Plus className="h-4 w-4" />} type="button">Nuevo ticket</Button></Link> : undefined}
+      />
       <Card>
         <CardHeader
           title="Bandeja de tickets"
@@ -182,7 +189,7 @@ export default function AdminTickets() {
           </div>
         ) : (
           <>
-            <TicketTable tickets={tickets} mode="admin" />
+            <TicketTable tickets={tickets} mode={mode} />
             <Pagination page={page} totalPages={totalPages} totalItems={totalItems} pageSize={pageSize} onPageChange={setPage} />
           </>
         )}

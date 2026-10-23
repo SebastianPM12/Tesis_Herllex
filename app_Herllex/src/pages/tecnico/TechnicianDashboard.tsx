@@ -1,4 +1,4 @@
-import { AlertTriangle, CheckCircle2, Clock3, FolderKanban, LifeBuoy, MessageSquareReply, TimerReset } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Clock3, FolderKanban, LifeBuoy, MessageSquareReply } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -70,19 +70,18 @@ export default function TechnicianDashboard() {
       />
 
       {loading || !stats ? (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-6">
-          {Array.from({ length: 6 }).map((_, index) => (
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+          {Array.from({ length: 5 }).map((_, index) => (
             <Skeleton key={index} className="h-36" />
           ))}
         </div>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-6">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
           <StatCard title="Tickets asignados" value={stats.ticketsAsignados} icon={LifeBuoy} tone="blue" />
           <StatCard title="Asignados" value={stats.asignados} icon={Clock3} tone="amber" />
           <StatCard title="En proceso" value={stats.enProceso} icon={FolderKanban} tone="violet" />
           <StatCard title="Resueltos" value={stats.resueltos} icon={CheckCircle2} tone="green" />
           <StatCard title="Criticos" value={stats.criticos} icon={AlertTriangle} tone="rose" />
-          <StatCard title="Primera respuesta" value={stats.primeraRespuestaPromedio} icon={TimerReset} tone="slate" detail={metricDetail(stats.tiempoPromedioPrimeraRespuesta)} />
         </div>
       )}
 

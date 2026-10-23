@@ -1,4 +1,4 @@
-import { BarChart3, Bell, Building2, LayoutDashboard, Puzzle, Settings2, Ticket, UsersRound } from "lucide-react";
+import { BarChart3, Bell, Building2, LayoutDashboard, Settings2, Ticket, UsersRound } from "lucide-react";
 import { useState } from "react";
 import { Outlet } from "react-router-dom";
 import { Sidebar } from "../components/layout/Sidebar";
@@ -10,7 +10,6 @@ const adminItems: SidebarItem[] = [
   { label: "Tickets", to: "/admin/tickets", icon: Ticket },
   { label: "Clientes", to: "/admin/clientes", icon: Building2 },
   { label: "Sistemas", to: "/admin/sistemas", icon: Settings2 },
-  { label: "Modulos", to: "/admin/modulos", icon: Puzzle },
   { label: "Usuarios", to: "/admin/usuarios", icon: UsersRound },
   { label: "Reportes", to: "/admin/reportes", icon: BarChart3 },
   { label: "Notificaciones", to: "/admin/notificaciones", icon: Bell },

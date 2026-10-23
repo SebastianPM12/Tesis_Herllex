@@ -1,4 +1,4 @@
-from conftest import auth_headers, get_first_system_and_module
+from conftest import auth_headers, get_first_system
 
 
 def test_client_cannot_access_admin_clients_endpoint(client):
@@ -8,13 +8,12 @@ def test_client_cannot_access_admin_clients_endpoint(client):
 
 
 def test_technician_cannot_change_unassigned_ticket(client):
-    system_id, module_id = get_first_system_and_module()
+    system_id = get_first_system()
     ticket_response = client.post(
         "/api/tickets",
         headers=auth_headers(client, "cliente@demo.com"),
         json={
             "sistema_id": system_id,
-            "modulo_id": module_id,
             "titulo": "Consulta sobre reporte",
             "descripcion": "Necesito apoyo con un reporte del sistema.",
         },

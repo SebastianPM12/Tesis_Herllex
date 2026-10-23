@@ -7,7 +7,7 @@ import { Badge } from "../common/Badge";
 
 interface TicketTableProps {
   tickets: TicketListItem[];
-  mode: "cliente" | "admin" | "tecnico";
+  mode: "cliente" | "admin" | "tecnico" | "supervisor";
 }
 
 type BadgeTone = "blue" | "green" | "amber" | "rose" | "slate" | "violet" | "cyan";
@@ -19,6 +19,7 @@ const toneByKind: Record<CatalogKind, Record<string, BadgeTone>> = {
     consulta: "blue",
     requerimiento: "violet",
     configuracion: "green",
+    mejora: "cyan",
   },
   priority: {
     baja: "slate",
@@ -63,7 +64,7 @@ export function TicketTable({ tickets, mode }: TicketTableProps) {
             <th className="px-5 py-3 font-semibold">Titulo</th>
             <th className="px-5 py-3 font-semibold">Categoria</th>
             <th className="px-5 py-3 font-semibold">Prioridad</th>
-            {mode === "admin" ? <th className="px-5 py-3 font-semibold">Responsable</th> : null}
+            {mode === "admin" || mode === "supervisor" ? <th className="px-5 py-3 font-semibold">Responsable</th> : null}
             <th className="px-5 py-3 font-semibold">Estado</th>
             <th className="px-5 py-3 font-semibold">Fecha</th>
             <th className="px-5 py-3 text-right font-semibold">Acciones</th>
@@ -77,7 +78,6 @@ export function TicketTable({ tickets, mode }: TicketTableProps) {
               <td className="px-5 py-4 text-slate-600">{ticket.sistema}</td>
               <td className="max-w-72 px-5 py-4">
                 <p className="truncate font-medium text-slate-900">{ticket.titulo}</p>
-                <p className="truncate text-xs text-slate-500">{ticket.modulo ?? "Sin modulo"}</p>
               </td>
               <td className="px-5 py-4">
                 <CatalogBadge kind="category" value={ticket.categoriaFinal} fallback="Pendiente" />
@@ -85,7 +85,7 @@ export function TicketTable({ tickets, mode }: TicketTableProps) {
               <td className="px-5 py-4">
                 <CatalogBadge kind="priority" value={ticket.prioridadFinal} fallback="Sin definir" />
               </td>
-              {mode === "admin" ? <td className="px-5 py-4 text-slate-600">{ticket.responsable}</td> : null}
+              {mode === "admin" || mode === "supervisor" ? <td className="px-5 py-4 text-slate-600">{ticket.responsable}</td> : null}
               <td className="px-5 py-4">
                 <CatalogBadge kind="status" value={ticket.estado} fallback="Pendiente" />
               </td>

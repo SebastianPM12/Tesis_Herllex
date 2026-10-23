@@ -1,4 +1,4 @@
-import { Bell, FilePlus2, LayoutDashboard, Ticket } from "lucide-react";
+import { BarChart3, Bell, FilePlus2, LayoutDashboard, Ticket } from "lucide-react";
 import { useState } from "react";
 import { Outlet } from "react-router-dom";
 import { Sidebar } from "../components/layout/Sidebar";
@@ -9,6 +9,7 @@ const clientItems: SidebarItem[] = [
   { label: "Dashboard", to: "/cliente/dashboard", icon: LayoutDashboard },
   { label: "Mis tickets", to: "/cliente/tickets", icon: Ticket },
   { label: "Nuevo ticket", to: "/cliente/tickets/nuevo", icon: FilePlus2 },
+  { label: "Reportes", to: "/cliente/reportes", icon: BarChart3 },
   { label: "Notificaciones", to: "/cliente/notificaciones", icon: Bell },
 ];
 

@@ -28,6 +28,7 @@ type Filter = "todas" | "no-leidas" | "leidas";
 const roleBase = {
   cliente: "/cliente",
   tecnico: "/tecnico",
+  supervisor: "/supervisor",
   admin: "/admin",
 };
 

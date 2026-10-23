@@ -2,6 +2,7 @@ import type { TicketDetail } from "../../types/ticket";
 import { formatDate } from "../../utils/formatters";
 import { Badge } from "../common/Badge";
 import { Card, CardBody, CardHeader } from "../common/Card";
+import { TicketAttachmentsPanel } from "./TicketAttachmentsPanel";
 
 type BadgeTone = "blue" | "green" | "amber" | "rose" | "slate" | "violet" | "cyan";
 type CatalogKind = "category" | "priority" | "status";
@@ -12,6 +13,10 @@ const toneByKind: Record<CatalogKind, Record<string, BadgeTone>> = {
     consulta: "blue",
     requerimiento: "violet",
     configuracion: "green",
+    mejora: "cyan",
+    seguridad: "amber",
+    rendimiento: "blue",
+    documentacion: "slate",
   },
   priority: {
     baja: "slate",
@@ -105,7 +110,6 @@ export function TicketReadOnlyDetail({
               {showClient ? <Detail label="Cliente" value={ticket.cliente} /> : null}
               <Detail label="Solicitante" value={ticket.usuarioCreador} />
               <Detail label="Sistema" value={ticket.sistema} />
-              <Detail label="Modulo" value={displayValue(ticket.modulo, "Sin modulo")} />
               {showInternalDetails ? <Detail label="Tecnico" value={displayValue(ticket.tecnico, "No asignado")} /> : null}
               <CatalogDetail label="Estado" value={ticket.estado} fallback="Pendiente" kind="status" />
               <Detail label="Creacion" value={formatDate(ticket.fechaCreacion)} />
@@ -127,13 +131,14 @@ export function TicketReadOnlyDetail({
             <div className="grid gap-3 md:grid-cols-2">
               {showInternalDetails ? <Detail label="Clasificacion" value={formatDate(ticket.fechaClasificacion)} /> : null}
               {showInternalDetails ? <Detail label="Asignacion" value={formatDate(ticket.fechaAsignacion)} /> : null}
-              <Detail label="Primera respuesta" value={formatDate(ticket.fechaPrimeraRespuesta)} />
               <Detail label="Resolucion" value={formatDate(ticket.fechaResolucion)} />
               <Detail label="Cierre" value={formatDate(ticket.fechaCierre)} />
               <Detail label="Ultima actualizacion" value={formatDate(ticket.fechaUltimaActualizacion)} />
             </div>
           </CardBody>
         </Card>
+
+        <TicketAttachmentsPanel ticketId={ticket.id} />
       </div>
 
       {hasSidePanel ? (

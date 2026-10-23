@@ -3,16 +3,16 @@ from datetime import datetime, timedelta
 from sqlalchemy import select
 
 from conftest import TestingSessionLocal, auth_headers
-from app.core.security import get_password_hash
-from app.models.category import Category
-from app.models.client import Client
-from app.models.module import Module
-from app.models.priority import Priority
-from app.models.role import Role
-from app.models.system import System
-from app.models.ticket import Ticket
-from app.models.ticket_status import TicketStatus
-from app.models.user import User
+from app.infrastructure.security import get_password_hash
+from app.infrastructure.database.models.category import Category
+from app.infrastructure.database.models.client import Client
+from app.infrastructure.database.models.client_system import ClientSystem
+from app.infrastructure.database.models.priority import Priority
+from app.infrastructure.database.models.role import Role
+from app.infrastructure.database.models.system import System
+from app.infrastructure.database.models.ticket import Ticket
+from app.infrastructure.database.models.ticket_status import TicketStatus
+from app.infrastructure.database.models.user import User
 
 
 BASE_TIME = datetime(2026, 1, 1, 10, 0, 0)
@@ -30,12 +30,10 @@ def get_user(db, correo: str) -> User:
     return user
 
 
-def get_default_system_module(db) -> tuple[System, Module]:
+def get_default_system(db) -> System:
     system = db.scalar(select(System))
-    module = db.scalar(select(Module))
     assert system is not None
-    assert module is not None
-    return system, module
+    return system
 
 
 def create_extra_user(db, correo: str, role_name: str, cliente_id: int | None = None) -> User:
@@ -54,7 +52,7 @@ def create_extra_user(db, correo: str, role_name: str, cliente_id: int | None = 
     return user
 
 
-def create_client_user_with_system(db, correo: str) -> tuple[User, System, Module]:
+def create_client_user_with_system(db, correo: str) -> tuple[User, System]:
     client = Client(
         razon_social=f"Empresa {correo}",
         ruc=f"206{len(correo):08d}",
@@ -63,14 +61,13 @@ def create_client_user_with_system(db, correo: str) -> tuple[User, System, Modul
     )
     db.add(client)
     db.flush()
-    system = System(cliente_id=client.id, nombre=f"Sistema {correo}", activo=True)
+    system = System(nombre=f"Sistema {correo}", activo=True)
     db.add(system)
     db.flush()
-    module = Module(sistema_id=system.id, nombre="Modulo principal", activo=True)
-    db.add(module)
+    db.add(ClientSystem(cliente_id=client.id, sistema_id=system.id, activo=True))
     db.flush()
     user = create_extra_user(db, correo, "CLIENTE", cliente_id=client.id)
-    return user, system, module
+    return user, system
 
 
 def insert_ticket(
@@ -79,7 +76,6 @@ def insert_ticket(
     code: str,
     creator: User,
     system: System,
-    module: Module,
     status: str,
     technician: User | None = None,
     category: str | None = None,
@@ -95,7 +91,6 @@ def insert_ticket(
         cliente_id=creator.cliente_id,
         usuario_creador_id=creator.id,
         sistema_id=system.id,
-        modulo_id=module.id,
         titulo=f"Ticket {code}",
         descripcion="Ticket de prueba para indicadores.",
         categoria_final_id=get_named_id(db, Category, category) if category else None,
@@ -123,13 +118,12 @@ def test_admin_dashboard_calculates_distributions_and_time_averages(client):
     try:
         creator = get_user(db, "cliente@demo.com")
         technician = get_user(db, "tecnico@herlles.com")
-        system, module = get_default_system_module(db)
+        system = get_default_system(db)
         insert_ticket(
             db,
             code="DASH-001",
             creator=creator,
             system=system,
-            module=module,
             technician=technician,
             status="RESUELTO",
             category="ERROR",
@@ -144,7 +138,6 @@ def test_admin_dashboard_calculates_distributions_and_time_averages(client):
             code="DASH-002",
             creator=creator,
             system=system,
-            module=module,
             technician=technician,
             status="ASIGNADO",
             category="CONSULTA",
@@ -157,7 +150,6 @@ def test_admin_dashboard_calculates_distributions_and_time_averages(client):
             code="DASH-003",
             creator=creator,
             system=system,
-            module=module,
             status="PENDIENTE",
             first_response_minutes=-5,
         )
@@ -173,7 +165,8 @@ def test_admin_dashboard_calculates_distributions_and_time_averages(client):
     assert body["pendientes"] == 1
     assert body["asignados"] == 1
     assert body["resueltos"] == 1
-    assert body["criticos"] == 1
+    assert body["criticos"] == 0
+    assert body["altaOCritica"] == 1
     assert sum(item["total"] for item in body["ticketsPorEstado"]) == body["totalTickets"]
 
     by_category = metrics_as_dict(body["ticketsPorCategoria"])
@@ -196,17 +189,13 @@ def test_admin_dashboard_calculates_distributions_and_time_averages(client):
         "muestras": 2,
         "descartadosInconsistentes": 0,
     }
-    assert body["tiempoPromedioPrimeraRespuesta"] == {
-        "promedioMinutos": 30.0,
-        "muestras": 1,
-        "descartadosInconsistentes": 1,
-    }
+    assert "tiempoPromedioPrimeraRespuesta" not in body
     assert body["tiempoPromedioResolucion"] == {
         "promedioMinutos": 120.0,
         "muestras": 1,
         "descartadosInconsistentes": 0,
     }
-    assert body["mlCategoriaAccuracyPreparado"] is True
+    assert body["mlCategoriaAccuracyPreparado"] is False
 
 
 def test_dashboard_scope_is_enforced_by_current_user_and_role(client):
@@ -214,15 +203,14 @@ def test_dashboard_scope_is_enforced_by_current_user_and_role(client):
     try:
         client_a = get_user(db, "cliente@demo.com")
         tech_a = get_user(db, "tecnico@herlles.com")
-        system_a, module_a = get_default_system_module(db)
+        system_a = get_default_system(db)
         tech_b = create_extra_user(db, "tecnico.b@herlles.com", "TECNICO")
-        client_b, system_b, module_b = create_client_user_with_system(db, "cliente.b@demo.com")
+        client_b, system_b = create_client_user_with_system(db, "cliente.b@demo.com")
         insert_ticket(
             db,
             code="SCOPE-001",
             creator=client_a,
             system=system_a,
-            module=module_a,
             technician=tech_a,
             status="ASIGNADO",
             priority="ALTA",
@@ -233,7 +221,6 @@ def test_dashboard_scope_is_enforced_by_current_user_and_role(client):
             code="SCOPE-002",
             creator=client_b,
             system=system_b,
-            module=module_b,
             technician=tech_b,
             status="EN_PROCESO",
             priority="CRITICA",
@@ -244,7 +231,6 @@ def test_dashboard_scope_is_enforced_by_current_user_and_role(client):
             code="SCOPE-003",
             creator=client_a,
             system=system_a,
-            module=module_a,
             status="PENDIENTE",
         )
         db.commit()
@@ -286,3 +272,14 @@ def test_dashboard_role_routes_reject_wrong_roles(client):
     assert client.get("/api/dashboard/admin", headers=auth_headers(client, "cliente@demo.com")).status_code == 403
     assert client.get("/api/dashboard/tecnico", headers=auth_headers(client, "admin@herlles.com")).status_code == 403
     assert client.get("/api/dashboard/cliente", headers=auth_headers(client, "tecnico@herlles.com")).status_code == 403
+
+
+def test_supervisor_dashboard_has_global_ticket_scope(client):
+    response = client.get(
+        "/api/dashboard/supervisor",
+        headers=auth_headers(client, "supervisor@herlles.com"),
+    )
+
+    assert response.status_code == 200
+    assert response.json()["mlCategoriaAccuracyPreparado"] is False
+    assert "tiempoPromedioPrimeraRespuesta" not in response.json()

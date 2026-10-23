@@ -7,23 +7,17 @@ import { ErrorState } from "../../components/common/ErrorState";
 import { PageHeader } from "../../components/common/PageHeader";
 import { Skeleton } from "../../components/common/Skeleton";
 import { TicketActionsPanel } from "../../components/tickets/TicketActionsPanel";
-import { TicketConversationPanel } from "../../components/tickets/TicketConversationPanel";
 import { TicketHistoryPanel } from "../../components/tickets/TicketHistoryPanel";
 import { TicketReadOnlyDetail } from "../../components/tickets/TicketReadOnlyDetail";
+import { useTicketDataRefresh } from "../../hooks/useTicketDataRefresh";
 import { getApiErrorMessage, getTicketById } from "../../services/api";
 import type { TicketDetail } from "../../types/ticket";
 
-export default function AdminTicketDetail() {
+export default function AdminTicketDetail({ mode = "admin" }: { mode?: "admin" | "supervisor" }) {
   const { id } = useParams();
   const [ticket, setTicket] = useState<TicketDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-
-  const refreshTicket = useCallback(async () => {
-    if (!id) return;
-    const response = await getTicketById(id);
-    setTicket(response ?? null);
-  }, [id]);
 
   const loadTicket = useCallback(() => {
     if (!id) {
@@ -43,6 +37,7 @@ export default function AdminTicketDetail() {
   useEffect(() => {
     loadTicket();
   }, [loadTicket]);
+  useTicketDataRefresh(loadTicket, undefined, false);
 
   return (
     <div>
@@ -50,7 +45,7 @@ export default function AdminTicketDetail() {
         title={ticket ? `${ticket.codigo} - ${ticket.titulo}` : "Detalle de ticket"}
         description="Consulta los datos del caso, gestiona su atencion y revisa su trazabilidad."
         action={
-          <Link to="/admin/tickets">
+          <Link to={`/${mode}/tickets`}>
             <Button icon={<ArrowLeft className="h-4 w-4" />} type="button" variant="secondary">
               Volver
             </Button>
@@ -65,11 +60,10 @@ export default function AdminTicketDetail() {
         <>
           <TicketReadOnlyDetail
             ticket={ticket}
-            actionPanel={<TicketActionsPanel ticket={ticket} role="admin" onTicketUpdate={(updated) => setTicket(updated)} />}
+            actionPanel={<TicketActionsPanel ticket={ticket} role={mode} onTicketUpdate={(updated) => setTicket(updated)} />}
           />
-          <div className="mt-6 grid items-start gap-6 xl:grid-cols-[minmax(0,1.2fr)_minmax(360px,0.8fr)]">
-            <TicketConversationPanel ticketId={ticket.id} allowInternal readOnly={ticket.estado.trim().toLowerCase() === "cerrado"} onMessageCreated={refreshTicket} />
-            <TicketHistoryPanel ticketId={ticket.id} />
+          <div className="mt-6">
+            <TicketHistoryPanel ticketId={ticket.id} refreshKey={ticket.fechaUltimaActualizacion} />
           </div>
         </>
       ) : (

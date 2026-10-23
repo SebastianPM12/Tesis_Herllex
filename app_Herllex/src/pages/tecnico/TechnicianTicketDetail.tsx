@@ -7,9 +7,9 @@ import { ErrorState } from "../../components/common/ErrorState";
 import { PageHeader } from "../../components/common/PageHeader";
 import { Skeleton } from "../../components/common/Skeleton";
 import { TicketActionsPanel } from "../../components/tickets/TicketActionsPanel";
-import { TicketConversationPanel } from "../../components/tickets/TicketConversationPanel";
 import { TicketHistoryPanel } from "../../components/tickets/TicketHistoryPanel";
 import { TicketReadOnlyDetail } from "../../components/tickets/TicketReadOnlyDetail";
+import { useTicketDataRefresh } from "../../hooks/useTicketDataRefresh";
 import { getApiErrorMessage, getTicketById } from "../../services/api";
 import type { TicketDetail } from "../../types/ticket";
 
@@ -18,12 +18,6 @@ export default function TechnicianTicketDetail() {
   const [ticket, setTicket] = useState<TicketDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-
-  const refreshTicket = useCallback(async () => {
-    if (!id) return;
-    const response = await getTicketById(id);
-    setTicket(response ?? null);
-  }, [id]);
 
   const loadTicket = useCallback(() => {
     if (!id) {
@@ -43,6 +37,7 @@ export default function TechnicianTicketDetail() {
   useEffect(() => {
     loadTicket();
   }, [loadTicket]);
+  useTicketDataRefresh(loadTicket, undefined, false);
 
   return (
     <div>
@@ -67,9 +62,8 @@ export default function TechnicianTicketDetail() {
             ticket={ticket}
             actionPanel={<TicketActionsPanel ticket={ticket} role="tecnico" onTicketUpdate={(updated) => setTicket(updated)} />}
           />
-          <div className="mt-6 grid items-start gap-6 xl:grid-cols-[minmax(0,1.2fr)_minmax(360px,0.8fr)]">
-            <TicketConversationPanel ticketId={ticket.id} allowInternal readOnly={ticket.estado.trim().toLowerCase() === "cerrado"} onMessageCreated={refreshTicket} />
-            <TicketHistoryPanel ticketId={ticket.id} />
+          <div className="mt-6">
+            <TicketHistoryPanel ticketId={ticket.id} refreshKey={ticket.fechaUltimaActualizacion} />
           </div>
         </>
       ) : (

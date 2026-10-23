@@ -50,7 +50,7 @@ def test_update_client_with_null_ruc_is_rejected(client):
     assert detail.json()["ruc"] == VALID_CLIENT_PAYLOAD["ruc"]
 
 
-def test_existing_client_with_valid_ruc_still_works_and_system_relation_is_unchanged(client):
+def test_existing_client_with_valid_ruc_still_has_an_associated_system(client):
     headers = auth_headers(client, "admin@herlles.com")
     clients = client.get("/api/clientes", headers=headers)
     assert clients.status_code == 200
@@ -61,4 +61,4 @@ def test_existing_client_with_valid_ruc_still_works_and_system_relation_is_uncha
 
     assert systems.status_code == 200
     assert len(systems.json()) == 1
-    assert systems.json()[0]["cliente_id"] == existing["id"]
+    assert systems.json()[0]["nombre"] == "Sistema Automotriz"

@@ -1,5 +1,12 @@
-export type UserRole = "cliente" | "admin" | "tecnico";
-export type BackendUserRole = "CLIENTE" | "TECNICO" | "ADMINISTRADOR";
+export type UserRole = "cliente" | "admin" | "tecnico" | "supervisor";
+export type BackendUserRole = "CLIENTE" | "TECNICO" | "SUPERVISOR_TECNICO" | "ADMINISTRADOR";
+
+export interface UserRoleOption {
+  id: number;
+  name: BackendUserRole;
+  label: string;
+  description: string | null;
+}
 
 export interface User {
   id: string;

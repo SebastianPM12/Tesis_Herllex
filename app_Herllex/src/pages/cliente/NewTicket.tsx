@@ -1,5 +1,5 @@
 import { CheckCircle2, Save } from "lucide-react";
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Badge } from "../../components/common/Badge";
 import { Button } from "../../components/common/Button";
@@ -12,94 +12,86 @@ import { SearchableSelect } from "../../components/common/SearchableSelect";
 import { Skeleton } from "../../components/common/Skeleton";
 import { useToast } from "../../components/common/ToastProvider";
 import { FormField, inputClassName, textareaClassName } from "../../components/forms/FormField";
+import { AttachmentPicker } from "../../components/tickets/AttachmentPicker";
 import { useAuth } from "../../context/AuthContext";
-import { createTicket, getApiErrorMessage, getModulesBySystem, getSystems } from "../../services/api";
-import type { ManagedModule } from "../../types/module";
+import { createTicket, getApiErrorMessage, getClients, getSystems, uploadTicketAttachments } from "../../services/api";
+import type { Client } from "../../types/client";
 import type { ManagedSystem } from "../../types/system";
 import type { TicketDetail } from "../../types/ticket";
 
 interface FormState {
+  clienteId: string;
   sistemaId: string;
-  moduloId: string;
   titulo: string;
   descripcion: string;
 }
 
-const emptyForm: FormState = { sistemaId: "", moduloId: "", titulo: "", descripcion: "" };
+const emptyForm: FormState = { clienteId: "", sistemaId: "", titulo: "", descripcion: "" };
 
 export default function NewTicket() {
   const navigate = useNavigate();
   const { notify } = useToast();
   const { user } = useAuth();
+  const isAdmin = user?.rol === "admin";
+  const [clients, setClients] = useState<Client[]>([]);
+  const [clientsLoading, setClientsLoading] = useState(false);
+  const [clientsError, setClientsError] = useState<string | null>(null);
   const [form, setForm] = useState<FormState>(emptyForm);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [systems, setSystems] = useState<ManagedSystem[]>([]);
-  const [modules, setModules] = useState<ManagedModule[]>([]);
   const [systemsLoading, setSystemsLoading] = useState(true);
-  const [modulesLoading, setModulesLoading] = useState(false);
   const [systemsError, setSystemsError] = useState<string | null>(null);
-  const [modulesError, setModulesError] = useState<string | null>(null);
+  const systemsRequestId = useRef(0);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [createdTicket, setCreatedTicket] = useState<TicketDetail | null>(null);
+  const [files, setFiles] = useState<File[]>([]);
+  const [filesError, setFilesError] = useState<string | null>(null);
 
   const selectedSystem = useMemo(() => systems.find((system) => system.id === form.sistemaId), [systems, form.sistemaId]);
-  const selectedModule = useMemo(() => modules.find((module) => module.id === form.moduloId), [modules, form.moduloId]);
-  const systemOptions = useMemo(() => systems.map((system) => ({ value: system.id, label: system.nombre, description: system.cliente ?? undefined })), [systems]);
-  const moduleOptions = useMemo(() => modules.map((module) => ({ value: module.id, label: module.nombre, description: module.descripcion ?? undefined })), [modules]);
+  const systemOptions = useMemo(() => systems.map((system) => ({ value: system.id, label: system.nombre })), [systems]);
+  const clientOptions = useMemo(() => clients.map((client) => ({ value: client.id, label: client.razonSocial ?? client.nombre })), [clients]);
+
+  const loadClients = useCallback(() => {
+    setClientsLoading(true);
+    setClientsError(null);
+    getClients({ activo: true })
+      .then(setClients)
+      .catch((error) => setClientsError(getApiErrorMessage(error, "No se pudieron cargar los clientes.")))
+      .finally(() => setClientsLoading(false));
+  }, []);
+
+  useEffect(() => {
+    if (isAdmin) loadClients();
+  }, [isAdmin, loadClients]);
 
   const loadSystems = useCallback(() => {
-    setSystemsLoading(true);
+    const requestId = ++systemsRequestId.current;
     setSystemsError(null);
+    const clientId = isAdmin ? form.clienteId : user?.clientId;
+    if (!clientId) {
+      setSystems([]);
+      setSystemsLoading(false);
+      return;
+    }
+    setSystemsLoading(true);
 
-    getSystems({ clienteId: user?.clientId, activo: true })
-      .then((response) => setSystems(response.filter((system) => system.activo)))
-      .catch((error) => setSystemsError(getApiErrorMessage(error, "No se pudieron cargar los sistemas.")))
-      .finally(() => setSystemsLoading(false));
-  }, [user?.clientId]);
+    getSystems({ clienteId: clientId, activo: true })
+      .then((response) => { if (requestId === systemsRequestId.current) setSystems(response.filter((system) => system.activo)); })
+      .catch((error) => { if (requestId === systemsRequestId.current) setSystemsError(getApiErrorMessage(error, "No se pudieron cargar los sistemas.")); })
+      .finally(() => { if (requestId === systemsRequestId.current) setSystemsLoading(false); });
+  }, [form.clienteId, isAdmin, user?.clientId]);
 
   useEffect(() => {
     loadSystems();
   }, [loadSystems]);
 
-  useEffect(() => {
-    if (!form.sistemaId) {
-      setModules([]);
-      setModulesError(null);
-      setModulesLoading(false);
-      return;
-    }
-
-    let active = true;
-    setModules([]);
-    setModulesLoading(true);
-    setModulesError(null);
-
-    getModulesBySystem(form.sistemaId, selectedSystem)
-      .then((response) => {
-        if (!active) return;
-        setModules(response.filter((module) => module.activo));
-      })
-      .catch((error) => {
-        if (!active) return;
-        setModulesError(getApiErrorMessage(error, "No se pudieron cargar los modulos del sistema."));
-      })
-      .finally(() => {
-        if (active) setModulesLoading(false);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [form.sistemaId, selectedSystem]);
-
   const validate = () => {
     const nextErrors: Record<string, string> = {};
+    if (isAdmin && !form.clienteId) nextErrors.clienteId = "Selecciona un cliente";
     if (!form.sistemaId) nextErrors.sistemaId = "Selecciona un sistema";
-    if (!form.moduloId) nextErrors.moduloId = "Selecciona un modulo";
     if (form.titulo.trim().length < 3) nextErrors.titulo = "Ingresa un titulo de al menos 3 caracteres";
     if (form.descripcion.trim().length < 5) nextErrors.descripcion = "Describe la incidencia con mas detalle";
-    if (form.moduloId && !modules.some((module) => module.id === form.moduloId)) nextErrors.moduloId = "Selecciona un modulo valido";
     setErrors(nextErrors);
     return Object.keys(nextErrors).length === 0;
   };
@@ -113,15 +105,28 @@ export default function NewTicket() {
     try {
       setLoading(true);
       const ticket = await createTicket({
+        ...(isAdmin ? { cliente_id: Number(form.clienteId) } : {}),
         sistema_id: Number(form.sistemaId),
-        modulo_id: Number(form.moduloId),
         titulo: form.titulo.trim(),
         descripcion: form.descripcion.trim(),
       });
       setCreatedTicket(ticket);
       setForm(emptyForm);
-      setModules([]);
       setConfirmOpen(false);
+      if (files.length > 0) {
+        try {
+          await uploadTicketAttachments(ticket.id, files);
+          setFiles([]);
+          setFilesError(null);
+        } catch (attachmentError) {
+          notify({
+            type: "warning",
+            title: "Ticket creado sin adjuntos",
+            message: getApiErrorMessage(attachmentError, "Puedes cargar las evidencias desde el detalle del ticket."),
+          });
+          return;
+        }
+      }
       notify({ type: "success", title: "Ticket registrado correctamente", message: `Codigo generado: ${ticket.codigo}` });
     } catch (error) {
       notify({ type: "error", title: "No se pudo registrar", message: getApiErrorMessage(error, "Intenta nuevamente en unos minutos.") });
@@ -138,48 +143,38 @@ export default function NewTicket() {
         <Card>
           <CardHeader title="Datos de la incidencia" />
           <CardBody>
-            {systemsError ? (
+            {clientsError ? (
+              <ErrorState message={clientsError} onRetry={loadClients} />
+            ) : systemsError ? (
               <ErrorState message={systemsError} onRetry={loadSystems} />
-            ) : systemsLoading ? (
+            ) : systemsLoading || (isAdmin && clientsLoading) ? (
               <div className="space-y-4">
                 <Skeleton className="h-10" />
                 <Skeleton className="h-10" />
                 <Skeleton className="h-10" />
                 <Skeleton className="h-32" />
               </div>
-            ) : systems.length === 0 ? (
+            ) : !isAdmin && systems.length === 0 ? (
               <EmptyState title="Sin sistemas disponibles" description="No hay sistemas activos disponibles para registrar incidencias." />
             ) : (
               <form className="space-y-5" onSubmit={handleSubmit}>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <FormField label="Sistema" error={errors.sistemaId} success={selectedSystem ? "Sistema seleccionado" : undefined}>
-                    <SearchableSelect
-                      value={form.sistemaId}
-                      options={systemOptions}
-                      placeholder="Seleccionar sistema"
-                      searchPlaceholder="Buscar sistema..."
-                      emptyMessage="Sin sistemas encontrados"
-                      onChange={(value) => {
-                        setForm((current) => ({ ...current, sistemaId: value, moduloId: "" }));
-                        setErrors((current) => ({ ...current, sistemaId: "", moduloId: "" }));
-                      }}
-                    />
-                  </FormField>
-                  <FormField label="Modulo" error={errors.moduloId || modulesError || undefined} success={selectedModule ? "Modulo asociado" : undefined}>
-                    <SearchableSelect
-                      value={form.moduloId}
-                      options={moduleOptions}
-                      placeholder={modulesLoading ? "Cargando modulos" : form.sistemaId ? "Seleccionar modulo" : "Selecciona un sistema primero"}
-                      searchPlaceholder="Buscar modulo..."
-                      emptyMessage="Sin modulos encontrados"
-                      disabled={!form.sistemaId || modulesLoading || Boolean(modulesError)}
-                      onChange={(value) => {
-                        setForm((current) => ({ ...current, moduloId: value }));
-                        setErrors((current) => ({ ...current, moduloId: "" }));
-                      }}
-                    />
-                  </FormField>
-                </div>
+                {isAdmin ? <FormField label="Cliente" error={errors.clienteId}>
+                  <SearchableSelect value={form.clienteId} options={clientOptions} placeholder="Seleccionar cliente" searchPlaceholder="Buscar cliente..." emptyMessage="Sin clientes activos" onChange={(value) => { setForm((current) => ({ ...current, clienteId: value, sistemaId: "" })); setSystems([]); setErrors((current) => ({ ...current, clienteId: "", sistemaId: "" })); }} />
+                </FormField> : null}
+                <FormField label="Sistema" error={errors.sistemaId} success={selectedSystem ? "Sistema seleccionado" : undefined}>
+                  <SearchableSelect
+                    value={form.sistemaId}
+                    options={systemOptions}
+                    placeholder="Seleccionar sistema"
+                    searchPlaceholder="Buscar sistema..."
+                    emptyMessage="Sin sistemas encontrados"
+                    disabled={isAdmin && !form.clienteId}
+                    onChange={(value) => {
+                      setForm((current) => ({ ...current, sistemaId: value }));
+                      setErrors((current) => ({ ...current, sistemaId: "" }));
+                    }}
+                  />
+                </FormField>
                 <FormField label="Titulo" error={errors.titulo} success={form.titulo.trim().length >= 3 ? "Titulo valido" : undefined}>
                   <input
                     className={inputClassName}
@@ -199,11 +194,13 @@ export default function NewTicket() {
                       setForm((current) => ({ ...current, descripcion: event.target.value }));
                       setErrors((current) => ({ ...current, descripcion: "" }));
                     }}
-                    placeholder="Describe que ocurrio, desde cuando sucede y que usuario o modulo esta afectado."
+                    placeholder="Describe que ocurrio, desde cuando sucede y que impacto tiene."
                   />
                 </FormField>
+                <AttachmentPicker files={files} onChange={setFiles} onError={setFilesError} disabled={loading} />
+                {filesError ? <p className="text-sm font-medium text-rose-600">{filesError}</p> : null}
                 <div className="flex justify-end">
-                  <Button icon={<Save className="h-4 w-4" />} type="submit" disabled={modulesLoading || Boolean(modulesError)}>
+                  <Button icon={<Save className="h-4 w-4" />} type="submit">
                     Registrar incidencia
                   </Button>
                 </div>
@@ -227,18 +224,16 @@ export default function NewTicket() {
                 <div className="grid gap-3 sm:grid-cols-2">
                   <SummaryItem label="Estado" value={<Badge tone="amber">{createdTicket.estado}</Badge>} />
                   <SummaryItem label="Sistema" value={createdTicket.sistema} />
-                  <SummaryItem label="Modulo" value={createdTicket.modulo ?? "Sin modulo"} />
                   <SummaryItem label="Tecnico" value={createdTicket.tecnico ?? "No asignado"} />
                 </div>
-                <Button type="button" variant="secondary" onClick={() => navigate(`/cliente/tickets/${createdTicket.id}`)}>
+                <Button type="button" variant="secondary" onClick={() => navigate(`/${isAdmin ? "admin" : "cliente"}/tickets/${createdTicket.id}`)}>
                   Ver detalle
                 </Button>
               </div>
             ) : (
               <div className="grid gap-3 sm:grid-cols-2">
                 <SummaryItem label="Sistema" value={selectedSystem?.nombre ?? "Sin seleccionar"} />
-                <SummaryItem label="Modulo" value={selectedModule?.nombre ?? "Sin seleccionar"} />
-                <SummaryItem label="Solicitante" value={user?.nombre ?? "Sesion actual"} />
+                <SummaryItem label={isAdmin ? "Cliente" : "Solicitante"} value={isAdmin ? clients.find((client) => client.id === form.clienteId)?.nombre ?? "Sin seleccionar" : user?.nombre ?? "Sesion actual"} />
                 <SummaryItem label="Estado inicial" value={<Badge tone="amber">Pendiente</Badge>} />
               </div>
             )}
@@ -249,7 +244,7 @@ export default function NewTicket() {
       <ConfirmDialog
         open={confirmOpen}
         title="Registrar incidencia"
-        message="Se registrara el ticket con el sistema, modulo, titulo y descripcion ingresados."
+        message="Se registrara el ticket con el sistema, titulo y descripcion ingresados."
         confirmText="Registrar"
         loading={loading}
         onCancel={() => setConfirmOpen(false)}

@@ -3,11 +3,10 @@ import { useAuth } from "../context/AuthContext";
 import AdminLayout from "../layouts/AdminLayout";
 import ClientLayout from "../layouts/ClientLayout";
 import TechnicianLayout from "../layouts/TechnicianLayout";
+import SupervisorLayout from "../layouts/SupervisorLayout";
 import Login from "../pages/auth/Login";
 import RequiredPasswordChange from "../pages/auth/RequiredPasswordChange";
 import AdminClients from "../pages/admin/AdminClients";
-import AdminDashboard from "../pages/admin/AdminDashboard";
-import AdminModules from "../pages/admin/AdminModules";
 import AdminNotifications from "../pages/admin/AdminNotifications";
 import AdminReports from "../pages/admin/AdminReports";
 import AdminProfile from "../pages/admin/AdminProfile";
@@ -15,23 +14,28 @@ import AdminSystems from "../pages/admin/AdminSystems";
 import AdminTicketDetail from "../pages/admin/AdminTicketDetail";
 import AdminTickets from "../pages/admin/AdminTickets";
 import AdminUsers from "../pages/admin/AdminUsers";
-import ClientDashboard from "../pages/cliente/ClientDashboard";
 import ClientNotifications from "../pages/cliente/ClientNotifications";
 import ClientProfile from "../pages/cliente/ClientProfile";
 import ClientTicketDetail from "../pages/cliente/ClientTicketDetail";
 import ClientTickets from "../pages/cliente/ClientTickets";
 import NewTicket from "../pages/cliente/NewTicket";
-import TechnicianDashboard from "../pages/tecnico/TechnicianDashboard";
 import TechnicianHistory from "../pages/tecnico/TechnicianHistory";
 import TechnicianNotifications from "../pages/tecnico/TechnicianNotifications";
 import TechnicianProfile from "../pages/tecnico/TechnicianProfile";
 import TechnicianTicketDetail from "../pages/tecnico/TechnicianTicketDetail";
 import TechnicianTickets from "../pages/tecnico/TechnicianTickets";
+import OperationalDashboard from "../pages/shared/OperationalDashboard";
+import SupervisorNotifications from "../pages/supervisor/SupervisorNotifications";
+import SupervisorProfile from "../pages/supervisor/SupervisorProfile";
+import SupervisorTicketDetail from "../pages/supervisor/SupervisorTicketDetail";
+import SupervisorTickets from "../pages/supervisor/SupervisorTickets";
+import ReportsPage from "../pages/shared/ReportsPage";
 import type { UserRole } from "../types/user";
 
 const dashboardByRole: Record<UserRole, string> = {
   cliente: "/cliente/dashboard",
   tecnico: "/tecnico/dashboard",
+  supervisor: "/supervisor/dashboard",
   admin: "/admin/dashboard",
 };
 
@@ -87,10 +91,11 @@ export default function AppRoutes() {
         }
       >
         <Route index element={<Navigate to="/cliente/dashboard" replace />} />
-        <Route path="dashboard" element={<ClientDashboard />} />
+        <Route path="dashboard" element={<OperationalDashboard role="cliente" />} />
         <Route path="tickets" element={<ClientTickets />} />
         <Route path="tickets/nuevo" element={<NewTicket />} />
         <Route path="tickets/:id" element={<ClientTicketDetail />} />
+        <Route path="reportes" element={<ReportsPage role="cliente" />} />
         <Route path="notificaciones" element={<ClientNotifications />} />
         <Route path="perfil" element={<ClientProfile />} />
       </Route>
@@ -103,12 +108,29 @@ export default function AppRoutes() {
         }
       >
         <Route index element={<Navigate to="/tecnico/dashboard" replace />} />
-        <Route path="dashboard" element={<TechnicianDashboard />} />
+        <Route path="dashboard" element={<OperationalDashboard role="tecnico" />} />
         <Route path="tickets" element={<TechnicianTickets />} />
         <Route path="tickets/:id" element={<TechnicianTicketDetail />} />
+        <Route path="reportes" element={<ReportsPage role="tecnico" />} />
         <Route path="notificaciones" element={<TechnicianNotifications />} />
         <Route path="historial" element={<TechnicianHistory />} />
         <Route path="perfil" element={<TechnicianProfile />} />
+      </Route>
+      <Route
+        path="/supervisor"
+        element={
+          <ProtectedRoute role="supervisor">
+            <SupervisorLayout />
+          </ProtectedRoute>
+        }
+      >
+        <Route index element={<Navigate to="/supervisor/dashboard" replace />} />
+        <Route path="dashboard" element={<OperationalDashboard role="supervisor" />} />
+        <Route path="tickets" element={<SupervisorTickets />} />
+        <Route path="tickets/:id" element={<SupervisorTicketDetail />} />
+        <Route path="reportes" element={<ReportsPage role="supervisor" />} />
+        <Route path="notificaciones" element={<SupervisorNotifications />} />
+        <Route path="perfil" element={<SupervisorProfile />} />
       </Route>
       <Route
         path="/admin"
@@ -119,12 +141,12 @@ export default function AppRoutes() {
         }
       >
         <Route index element={<Navigate to="/admin/dashboard" replace />} />
-        <Route path="dashboard" element={<AdminDashboard />} />
+        <Route path="dashboard" element={<OperationalDashboard role="admin" />} />
         <Route path="tickets" element={<AdminTickets />} />
+        <Route path="tickets/nuevo" element={<NewTicket />} />
         <Route path="tickets/:id" element={<AdminTicketDetail />} />
         <Route path="clientes" element={<AdminClients />} />
         <Route path="sistemas" element={<AdminSystems />} />
-        <Route path="modulos" element={<AdminModules />} />
         <Route path="usuarios" element={<AdminUsers />} />
         <Route path="reportes" element={<AdminReports />} />
         <Route path="notificaciones" element={<AdminNotifications />} />

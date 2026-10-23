@@ -6,6 +6,14 @@ import { useToast } from "../../components/common/ToastProvider";
 import { FormField, inputClassName } from "../../components/forms/FormField";
 import { useAuth } from "../../context/AuthContext";
 import { getApiErrorMessage } from "../../services/api";
+import type { UserRole } from "../../types/user";
+
+const dashboardByRole: Record<UserRole, string> = {
+  cliente: "/cliente/dashboard",
+  tecnico: "/tecnico/dashboard",
+  supervisor: "/supervisor/dashboard",
+  admin: "/admin/dashboard",
+};
 
 export default function Login() {
   const { login, user, isLoading } = useAuth();
@@ -27,9 +35,7 @@ export default function Login() {
   }
 
   if (user?.debeCambiarPassword) return <Navigate to="/cambiar-password" replace />;
-  if (user?.rol === "cliente") return <Navigate to="/cliente/dashboard" replace />;
-  if (user?.rol === "tecnico") return <Navigate to="/tecnico/dashboard" replace />;
-  if (user) return <Navigate to="/admin/dashboard" replace />;
+  if (user) return <Navigate to={dashboardByRole[user.rol]} replace />;
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -49,13 +55,7 @@ export default function Login() {
       }
 
       notify({ type: "success", title: "Bienvenido", message: `Hola, ${authenticated.nombre}.` });
-      const target =
-        authenticated.rol === "cliente"
-          ? "/cliente/dashboard"
-          : authenticated.rol === "tecnico"
-            ? "/tecnico/dashboard"
-            : "/admin/dashboard";
-      navigate(target, { replace: true });
+      navigate(dashboardByRole[authenticated.rol], { replace: true });
     } catch (error) {
       notify({
         type: "error",

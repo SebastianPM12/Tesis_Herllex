@@ -1,21 +1,20 @@
 from sqlalchemy import select
 
-from conftest import TestingSessionLocal, auth_headers, get_first_system_and_module, get_id_by_email
-from app.core.security import get_password_hash
-from app.models.client import Client
-from app.models.notification import Notification
-from app.models.role import Role
-from app.models.user import User
+from conftest import TestingSessionLocal, auth_headers, get_first_system, get_id_by_email
+from app.infrastructure.security import get_password_hash
+from app.infrastructure.database.models.client import Client
+from app.infrastructure.database.models.notification import Notification
+from app.infrastructure.database.models.role import Role
+from app.infrastructure.database.models.user import User
 
 
 def create_ticket(client, title="Ticket de integracion notificaciones"):
-    system_id, module_id = get_first_system_and_module()
+    system_id = get_first_system()
     response = client.post(
         "/api/tickets",
         headers=auth_headers(client, "cliente@demo.com"),
         json={
             "sistema_id": system_id,
-            "modulo_id": module_id,
             "titulo": title,
             "descripcion": "Validacion funcional de notificaciones internas.",
         },
@@ -28,7 +27,7 @@ def assign_ticket(client, ticket_id: int) -> int:
     technician_id = get_id_by_email("tecnico@herlles.com")
     response = client.patch(
         f"/api/tickets/{ticket_id}/asignacion",
-        headers=auth_headers(client, "admin@herlles.com"),
+        headers=auth_headers(client, "supervisor@herlles.com"),
         json={"tecnico_asignado_id": technician_id},
     )
     assert response.status_code == 200
@@ -189,60 +188,11 @@ def test_personal_endpoint_returns_only_current_staff_user_notifications(client)
     assert admin_notification_id not in {item["id"] for item in technician_notifications}
 
 
-def test_first_public_technician_reply_sets_first_response_date(client):
-    ticket = create_ticket(client, "Falla en factura")
-    assign_ticket(client, ticket["id"])
-
-    response = client.post(
-        f"/api/tickets/{ticket['id']}/mensajes",
-        headers=auth_headers(client, "tecnico@herlles.com"),
-        json={"mensaje": "Estamos revisando el caso.", "es_interno": False},
-    )
-
-    assert response.status_code == 201
-    detail = client.get(f"/api/tickets/{ticket['id']}", headers=auth_headers(client, "tecnico@herlles.com")).json()
-    assert detail["fecha_primera_respuesta"] is not None
-    assert any(item["tipo_evento"] == "PRIMERA_RESPUESTA" for item in detail["historial"])
-
-
-def test_public_messages_create_role_scoped_notifications(client):
-    ticket = create_ticket(client)
-    assign_ticket(client, ticket["id"])
-
-    client_message = client.post(
-        f"/api/tickets/{ticket['id']}/mensajes",
-        headers=auth_headers(client, "cliente@demo.com"),
-        json={"mensaje": "Agrego mas detalle del problema.", "es_interno": False},
-    )
-    assert client_message.status_code == 201
-    technician_notifications = get_notifications(client, "tecnico@herlles.com")
-    assert any(item["tipo"] == "RESPUESTA_CLIENTE" and item["ticket_id"] == ticket["id"] for item in technician_notifications)
-
-    before_internal = [item for item in get_notifications(client, "cliente@demo.com") if item["tipo"] == "RESPUESTA_SOPORTE"]
-    internal_note = client.post(
-        f"/api/tickets/{ticket['id']}/mensajes",
-        headers=auth_headers(client, "tecnico@herlles.com"),
-        json={"mensaje": "Nota interna para soporte.", "es_interno": True},
-    )
-    assert internal_note.status_code == 201
-    after_internal = [item for item in get_notifications(client, "cliente@demo.com") if item["tipo"] == "RESPUESTA_SOPORTE"]
-    assert len(after_internal) == len(before_internal)
-
-    public_reply = client.post(
-        f"/api/tickets/{ticket['id']}/mensajes",
-        headers=auth_headers(client, "tecnico@herlles.com"),
-        json={"mensaje": "Te dejamos una respuesta publica.", "es_interno": False},
-    )
-    assert public_reply.status_code == 201
-    client_notifications = get_notifications(client, "cliente@demo.com")
-    assert any(item["tipo"] == "RESPUESTA_SOPORTE" and item["ticket_id"] == ticket["id"] for item in client_notifications)
-
-
 def test_resolution_and_close_notify_client(client):
     ticket = create_ticket(client)
     assign_ticket(client, ticket["id"])
     tech_headers = auth_headers(client, "tecnico@herlles.com")
-    admin_headers = auth_headers(client, "admin@herlles.com")
+    client_headers = auth_headers(client, "cliente@demo.com")
 
     in_progress = client.patch(
         f"/api/tickets/{ticket['id']}/estado",
@@ -262,7 +212,7 @@ def test_resolution_and_close_notify_client(client):
 
     closed = client.patch(
         f"/api/tickets/{ticket['id']}/estado",
-        headers=admin_headers,
+        headers=client_headers,
         json={"estado": "CERRADO"},
     )
     assert closed.status_code == 200

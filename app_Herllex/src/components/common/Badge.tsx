@@ -25,14 +25,18 @@ const priorityTone: Record<TicketPriority, BadgeTone> = {
   Baja: "slate",
   Media: "cyan",
   Alta: "amber",
-  Critica: "rose",
+  Crítica: "rose",
 };
 
 const categoryTone: Record<TicketCategory, BadgeTone> = {
   Error: "rose",
   Consulta: "blue",
   Requerimiento: "violet",
-  Configuracion: "green",
+  Configuración: "green",
+  Mejora: "cyan",
+  Seguridad: "amber",
+  Rendimiento: "blue",
+  Documentación: "slate",
 };
 
 interface BadgeProps {

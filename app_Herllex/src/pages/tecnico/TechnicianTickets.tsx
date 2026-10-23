@@ -11,6 +11,7 @@ import { TableSkeleton } from "../../components/common/Skeleton";
 import { Tooltip } from "../../components/common/Tooltip";
 import { FormField, inputClassName } from "../../components/forms/FormField";
 import { TicketTable } from "../../components/tickets/TicketTable";
+import { useTicketDataRefresh } from "../../hooks/useTicketDataRefresh";
 import { getApiErrorMessage, getTicketList } from "../../services/api";
 import type { TicketListItem } from "../../types/ticket";
 import { ticketCategories, ticketPriorities, ticketStatuses } from "../../utils/catalogs";
@@ -57,6 +58,7 @@ export default function TechnicianTickets() {
   useEffect(() => {
     loadTickets();
   }, [loadTickets]);
+  useTicketDataRefresh(loadTickets);
 
   const clients = useMemo(() => uniqueOptions(tickets.map((ticket) => ticket.cliente), client), [tickets, client]);
   const systems = useMemo(() => uniqueOptions(tickets.map((ticket) => ticket.sistema), system), [tickets, system]);

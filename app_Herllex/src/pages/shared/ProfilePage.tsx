@@ -40,7 +40,8 @@ const emptyPasswordForm: PasswordFormState = {
 
 const roleLabel = {
   admin: "Administrador",
-  tecnico: "Tecnico",
+  tecnico: "Técnico",
+  supervisor: "Supervisor Técnico",
   cliente: "Cliente",
 };
 

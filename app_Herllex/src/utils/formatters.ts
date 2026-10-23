@@ -3,7 +3,7 @@ import type { TicketPriority, TicketStatus } from "../types/ticket";
 export const formatDate = (value: string | null) => {
   if (!value) return "Sin registrar";
   const normalized = value.includes("T") ? value : value.replace(" ", "T");
-  const date = new Date(normalized);
+  const date = new Date(/(Z|[+-]\d{2}:\d{2})$/i.test(normalized) ? normalized : `${normalized}Z`);
   if (Number.isNaN(date.getTime())) return value;
   return new Intl.DateTimeFormat("es-PE", {
     day: "2-digit",
@@ -32,7 +32,7 @@ export const priorityWeight: Record<TicketPriority, number> = {
   Baja: 1,
   Media: 2,
   Alta: 3,
-  Critica: 4,
+  Crítica: 4,
 };
 
 export const statusProgress: Record<TicketStatus, number> = {

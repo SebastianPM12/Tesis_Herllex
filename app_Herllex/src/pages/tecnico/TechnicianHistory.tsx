@@ -7,48 +7,49 @@ import { ErrorState } from "../../components/common/ErrorState";
 import { PageHeader } from "../../components/common/PageHeader";
 import { Pagination } from "../../components/common/Pagination";
 import { Skeleton } from "../../components/common/Skeleton";
-import { useAuth } from "../../context/AuthContext";
-import { getTickets } from "../../services/api";
-import type { Ticket } from "../../types/ticket";
+import { getApiErrorMessage, getTicketHistory, getTicketList } from "../../services/api";
+import { useTicketDataRefresh } from "../../hooks/useTicketDataRefresh";
+import { formatDate } from "../../utils/formatters";
 
 const pageSize = 10;
 
 export default function TechnicianHistory() {
-  const { user } = useAuth();
-  const [tickets, setTickets] = useState<Ticket[]>([]);
+  const [entries, setEntries] = useState<Array<{ id: string; codigo: string; titulo: string; fecha: string; usuario: string; accion: string }>>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [page, setPage] = useState(1);
 
   const loadTickets = useCallback(() => {
     setLoading(true);
-    setError(false);
-    getTickets()
-      .then((response) => {
-        setTickets(response.filter((ticket) => ticket.responsableId === user?.id));
+    setErrorMessage(null);
+    getTicketList({ page: 1, pageSize: 100 })
+      .then(async (firstPage) => {
+        const remainingPages = Array.from({ length: Math.max(0, firstPage.pages - 1) }, (_, index) => index + 2);
+        const remaining = await Promise.all(remainingPages.map((nextPage) => getTicketList({ page: nextPage, pageSize: 100 })));
+        const tickets = [firstPage, ...remaining].flatMap((response) => response.items);
+        const histories = await Promise.all(tickets.map(async (ticket) => ({ ticket, items: await getTicketHistory(ticket.id) })));
+        setEntries(
+          histories
+            .flatMap(({ ticket, items }) => items.map((item) => ({
+              id: `${ticket.id}-${item.id}`,
+              codigo: ticket.codigo,
+              titulo: ticket.titulo,
+              fecha: item.fecha,
+              usuario: item.usuario ?? "Sistema",
+              accion: item.descripcion,
+            })))
+            .sort((left, right) => new Date(right.fecha).getTime() - new Date(left.fecha).getTime()),
+        );
         setPage(1);
       })
-      .catch(() => setError(true))
+      .catch((error) => setErrorMessage(getApiErrorMessage(error, "No se pudo cargar el historial tecnico.")))
       .finally(() => setLoading(false));
-  }, [user?.id]);
+  }, []);
 
   useEffect(() => {
     loadTickets();
   }, [loadTickets]);
-
-  const entries = useMemo(
-    () =>
-      tickets
-        .flatMap((ticket) =>
-          ticket.historial.map((item) => ({
-            ...item,
-            codigo: ticket.codigo,
-            titulo: ticket.titulo,
-          })),
-        )
-        .sort((a, b) => `${b.fecha} ${b.hora}`.localeCompare(`${a.fecha} ${a.hora}`)),
-    [tickets],
-  );
+  useTicketDataRefresh(loadTickets);
 
   const totalPages = Math.max(1, Math.ceil(entries.length / pageSize));
   const paginatedEntries = useMemo(() => {
@@ -61,7 +62,7 @@ export default function TechnicianHistory() {
     if (page > totalPages) setPage(totalPages);
   }, [page, totalPages]);
 
-  if (error) return <ErrorState onRetry={loadTickets} />;
+  if (errorMessage) return <ErrorState message={errorMessage} onRetry={loadTickets} />;
 
   return (
     <div>
@@ -83,7 +84,7 @@ export default function TechnicianHistory() {
                 <article key={entry.id} className="rounded-lg border border-slate-200 bg-slate-50 p-4">
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge tone="blue">{entry.codigo}</Badge>
-                    <span className="text-sm font-semibold text-slate-950">{entry.fecha} {entry.hora}</span>
+                    <span className="text-sm font-semibold text-slate-950">{formatDate(entry.fecha)}</span>
                     <span className="text-sm text-slate-500">{entry.usuario}</span>
                   </div>
                   <p className="mt-2 text-sm font-medium text-slate-800">{entry.accion}</p>

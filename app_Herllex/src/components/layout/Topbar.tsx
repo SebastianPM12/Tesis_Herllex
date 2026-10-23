@@ -14,6 +14,7 @@ interface TopbarProps {
 const roleBase = {
   cliente: "/cliente",
   tecnico: "/tecnico",
+  supervisor: "/supervisor",
   admin: "/admin",
 };
 
@@ -23,7 +24,7 @@ export function Topbar({ onMenuClick }: TopbarProps) {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
-  const roleLabel = user?.rol === "cliente" ? "Cliente" : user?.rol === "tecnico" ? "Tecnico" : "Administrador";
+  const roleLabel = user?.rol === "cliente" ? "Cliente" : user?.rol === "tecnico" ? "Técnico" : user?.rol === "supervisor" ? "Supervisor Técnico" : "Administrador";
   const initials = user?.nombre
     .split(" ")
     .slice(0, 2)

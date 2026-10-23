@@ -1,13 +1,17 @@
-﻿from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager
 import logging
+import asyncio
+from contextlib import suppress
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.core.config import settings
-from app.core.exceptions import register_exception_handlers
-from app.core.logging_config import configure_logging
-from app.routers import auth, catalogs, clients, dashboard, health, modules, notifications, systems, tickets, users
+from app.infrastructure.config import settings
+from app.presentation.api.error_handlers import register_exception_handlers
+from app.infrastructure.logging_config import configure_logging
+from app.presentation.api.dependencies.database import get_db
+from app.infrastructure.tickets.auto_close_scheduler import auto_close_loop
+from app.presentation.api.routers import auth, catalogs, clients, dashboard, health, notifications, reports, systems, tickets, users
 
 
 configure_logging(settings.environment)
@@ -15,9 +19,16 @@ logger = logging.getLogger("herlles.api")
 
 
 @asynccontextmanager
-async def lifespan(_: FastAPI):
+async def lifespan(application: FastAPI):
     logger.info("Iniciando Herlles Support API")
-    yield
+    task = None if get_db in application.dependency_overrides else asyncio.create_task(auto_close_loop())
+    try:
+        yield
+    finally:
+        if task is not None:
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
 
 
 app = FastAPI(
@@ -48,7 +59,7 @@ app.include_router(users.router, prefix=settings.api_prefix)
 app.include_router(clients.router, prefix=settings.api_prefix)
 app.include_router(catalogs.router, prefix=settings.api_prefix)
 app.include_router(systems.router, prefix=settings.api_prefix)
-app.include_router(modules.router, prefix=settings.api_prefix)
 app.include_router(tickets.router, prefix=settings.api_prefix)
 app.include_router(notifications.router, prefix=settings.api_prefix)
 app.include_router(dashboard.router, prefix=settings.api_prefix)
+app.include_router(reports.router, prefix=settings.api_prefix)

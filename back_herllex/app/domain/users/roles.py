@@ -1,0 +1,8 @@
+from enum import StrEnum
+
+
+class RoleName(StrEnum):
+    CLIENTE = "CLIENTE"
+    TECNICO = "TECNICO"
+    SUPERVISOR_TECNICO = "SUPERVISOR_TECNICO"
+    ADMINISTRADOR = "ADMINISTRADOR"

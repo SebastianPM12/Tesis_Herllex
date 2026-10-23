@@ -2,8 +2,8 @@ import pytest
 from sqlalchemy import select
 
 from conftest import TestingSessionLocal, auth_headers, get_id_by_email
-from app.core.security import decode_access_token, get_password_hash, verify_password
-from app.models.user import User
+from app.infrastructure.security import decode_access_token, get_password_hash, verify_password
+from app.infrastructure.database.models.user import User
 
 
 def login_with_password(client, correo: str, contrasena: str):

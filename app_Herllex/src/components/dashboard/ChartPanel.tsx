@@ -10,8 +10,7 @@ export function ChartPanel({ title, description, children }: ChartPanelProps) {
   return (
     <Card>
       <CardHeader title={title} description={description} />
-      <CardBody className="h-72">{children}</CardBody>
+      <CardBody className="h-64">{children}</CardBody>
     </Card>
   );
 }
-

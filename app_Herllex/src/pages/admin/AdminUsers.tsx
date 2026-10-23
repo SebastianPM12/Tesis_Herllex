@@ -15,19 +15,16 @@ import { Skeleton } from "../../components/common/Skeleton";
 import { useToast } from "../../components/common/ToastProvider";
 import { FormField, inputClassName } from "../../components/forms/FormField";
 import { useAuth } from "../../context/AuthContext";
-import { createUser, getApiErrorMessage, getClients, getUsers, resetUserPassword, updateUser } from "../../services/api";
+import { createUser, getApiErrorMessage, getClients, getUserRoles, getUsers, resetUserPassword, updateUser } from "../../services/api";
 import type { Client } from "../../types/client";
-import type { BackendUserRole, PasswordResetResult, User, UserCreatePayload, UserListFilters, UserUpdatePayload } from "../../types/user";
+import type { BackendUserRole, PasswordResetResult, User, UserCreatePayload, UserListFilters, UserRoleOption, UserUpdatePayload } from "../../types/user";
 
-const roleOptions: Array<{ value: BackendUserRole; label: string }> = [
-  { value: "CLIENTE", label: "Cliente" },
-  { value: "TECNICO", label: "Tecnico" },
-  { value: "ADMINISTRADOR", label: "Administrador" },
-];
+const roleOrder: BackendUserRole[] = ["CLIENTE", "TECNICO", "SUPERVISOR_TECNICO", "ADMINISTRADOR"];
 
 const roleLabels: Record<BackendUserRole, string> = {
   CLIENTE: "Cliente",
-  TECNICO: "Tecnico",
+  TECNICO: "Técnico",
+  SUPERVISOR_TECNICO: "Supervisor Técnico",
   ADMINISTRADOR: "Administrador",
 };
 
@@ -87,7 +84,7 @@ export default function AdminUsers() {
   const { user: authUser } = useAuth();
   const { notify } = useToast();
   const [users, setUsers] = useState<User[]>([]);
-  const [referenceUsers, setReferenceUsers] = useState<User[]>([]);
+  const [roles, setRoles] = useState<UserRoleOption[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
   const [query, setQuery] = useState("");
   const [roleFilter, setRoleFilter] = useState<"todos" | BackendUserRole>("todos");
@@ -110,13 +107,16 @@ export default function AdminUsers() {
 
   const roleIdsByRole = useMemo(() => {
     const map = new Map<BackendUserRole, number>();
-    [...referenceUsers, ...users].forEach((user) => {
-      if (user.backendRol && typeof user.rolId === "number") {
-        map.set(user.backendRol, user.rolId);
-      }
+    roles.forEach((role) => {
+      map.set(role.name, role.id);
     });
     return map;
-  }, [referenceUsers, users]);
+  }, [roles]);
+
+  const roleOptions = useMemo(
+    () => roleOrder.flatMap((role) => roleIdsByRole.has(role) ? [{ value: role, label: roleLabels[role] }] : []),
+    [roleIdsByRole],
+  );
 
   const clientOptions = useMemo(() => {
     return clients.filter((client) => client.activo !== false || client.id === form.clienteId);
@@ -129,14 +129,11 @@ export default function AdminUsers() {
     if (roleFilter !== "todos") filters.rol = roleFilter;
     if (statusFilter !== "todos") filters.activo = statusFilter === "activos";
 
-    const filteredUsersPromise = getUsers(filters);
-    const referenceUsersPromise = Object.keys(filters).length > 0 ? getUsers() : filteredUsersPromise;
-
-    Promise.all([filteredUsersPromise, referenceUsersPromise, getClients()])
-      .then(([loadedUsers, loadedReferenceUsers, loadedClients]) => {
+    Promise.all([getUsers(filters), getClients(), getUserRoles()])
+      .then(([loadedUsers, loadedClients, loadedRoles]) => {
         setUsers(loadedUsers);
-        setReferenceUsers(loadedReferenceUsers);
         setClients(loadedClients);
+        setRoles(loadedRoles);
       })
       .catch((error) => setErrorMessage(getApiErrorMessage(error, "No se pudo cargar usuarios.")))
       .finally(() => setLoading(false));
@@ -253,13 +250,11 @@ export default function AdminUsers() {
       if (editingUser) {
         const updated = await updateUser(editingUser.id, buildUpdatePayload());
         setUsers((current) => current.map((user) => (user.id === updated.id ? updated : user)).filter(matchesCurrentFilters));
-        setReferenceUsers((current) => current.map((user) => (user.id === updated.id ? updated : user)));
         notify({ type: "success", title: "Usuario actualizado", message: `${updated.nombre} fue guardado correctamente.` });
       } else {
         const created = await createUser(buildCreatePayload());
         setUsers((current) => (matchesCurrentFilters(created) ? [created, ...current] : current));
         setPage(1);
-        setReferenceUsers((current) => [created, ...current]);
         notify({ type: "success", title: "Usuario creado", message: `${created.nombre} ya aparece en el listado.` });
       }
       closeFormModal();
@@ -277,7 +272,6 @@ export default function AdminUsers() {
       setStatusSaving(true);
       const updated = await updateUser(statusTarget.id, { activo: nextStatus });
       setUsers((current) => current.map((user) => (user.id === updated.id ? updated : user)).filter(matchesCurrentFilters));
-      setReferenceUsers((current) => current.map((user) => (user.id === updated.id ? updated : user)));
       notify({
         type: "success",
         title: nextStatus ? "Usuario activado" : "Usuario desactivado",
@@ -300,7 +294,6 @@ export default function AdminUsers() {
       const markAsPending = (current: User[]) =>
         current.map((user) => (user.id === target.id ? { ...user, debeCambiarPassword: true } : user));
       setUsers(markAsPending);
-      setReferenceUsers(markAsPending);
       setResetResult({ user: target, result });
       setResetTarget(null);
       notify({ type: "success", title: "Contrasena restablecida", message: "La contrasena temporal fue generada." });

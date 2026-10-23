@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { BarChart3, Bell, Building2, FilePlus2, History, LayoutDashboard, Puzzle, Settings2, Ticket, UserCircle, UsersRound } from "lucide-react";
+import { BarChart3, Bell, Building2, FilePlus2, History, LayoutDashboard, Settings2, Ticket, UserCircle, UsersRound } from "lucide-react";
 import { cn } from "../../utils/classNames";
 
 interface PageHeaderProps {
@@ -60,7 +60,6 @@ function getHeaderStyle(title: string): HeaderStyle {
   if (normalized.includes("notificacion")) return { icon: Bell, tone: "rose" };
   if (normalized.includes("reporte")) return { icon: BarChart3, tone: "violet" };
   if (normalized.includes("usuario")) return { icon: UsersRound, tone: "amber" };
-  if (normalized.includes("modulo")) return { icon: Puzzle, tone: "violet" };
   if (normalized.includes("sistema")) return { icon: Settings2, tone: "cyan" };
   if (normalized.includes("cliente") || normalized.includes("empresa")) return { icon: Building2, tone: "emerald" };
   if (normalized.includes("historial")) return { icon: History, tone: "slate" };

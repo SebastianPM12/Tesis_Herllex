@@ -1,4 +1,4 @@
-import { Bell, History, LayoutDashboard, TicketCheck } from "lucide-react";
+import { BarChart3, Bell, History, LayoutDashboard, TicketCheck } from "lucide-react";
 import { useState } from "react";
 import { Outlet } from "react-router-dom";
 import { Sidebar } from "../components/layout/Sidebar";
@@ -8,6 +8,7 @@ import { Topbar } from "../components/layout/Topbar";
 const technicianItems: SidebarItem[] = [
   { label: "Dashboard", to: "/tecnico/dashboard", icon: LayoutDashboard },
   { label: "Mis tickets", to: "/tecnico/tickets", icon: TicketCheck },
+  { label: "Reportes", to: "/tecnico/reportes", icon: BarChart3 },
   { label: "Notificaciones", to: "/tecnico/notificaciones", icon: Bell },
   { label: "Historial", to: "/tecnico/historial", icon: History },
 ];

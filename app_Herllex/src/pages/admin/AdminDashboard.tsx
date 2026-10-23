@@ -1,4 +1,4 @@
-import { Activity, AlarmClock, AlertTriangle, CheckCircle2, Clock3, Flame, Hourglass, LifeBuoy, Lock, TimerReset } from "lucide-react";
+import { Activity, AlarmClock, AlertTriangle, CheckCircle2, Clock3, Flame, Hourglass, LifeBuoy, Lock } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Bar,
@@ -79,10 +79,9 @@ export default function AdminDashboard() {
             <StatCard title="Cerrados" value={stats.cerrados} icon={Lock} tone="slate" />
             <StatCard title="Criticos" value={stats.criticos} icon={Flame} tone="rose" />
           </div>
-          <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             <StatCard title="Clasificacion" value={stats.clasificacionPromedio} icon={Activity} tone="violet" detail={metricDetail(stats.tiempoPromedioClasificacion)} />
             <StatCard title="Asignacion" value={stats.asignacionPromedio} icon={AlarmClock} tone="amber" detail={metricDetail(stats.tiempoPromedioAsignacion)} />
-            <StatCard title="Primera respuesta" value={stats.primeraRespuestaPromedio} icon={TimerReset} tone="slate" detail={metricDetail(stats.tiempoPromedioPrimeraRespuesta)} />
             <StatCard title="Resolucion" value={stats.resolucionPromedio} icon={CheckCircle2} tone="green" detail={metricDetail(stats.tiempoPromedioResolucion)} />
           </div>
         </>

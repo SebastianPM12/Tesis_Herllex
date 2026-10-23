@@ -12,6 +12,7 @@ import type { RequiredPasswordChangePayload, UserRole } from "../../types/user";
 const dashboardByRole: Record<UserRole, string> = {
   cliente: "/cliente/dashboard",
   tecnico: "/tecnico/dashboard",
+  supervisor: "/supervisor/dashboard",
   admin: "/admin/dashboard",
 };
 

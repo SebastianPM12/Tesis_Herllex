@@ -1,23 +1,47 @@
 from sqlalchemy import select
-from conftest import TestingSessionLocal, auth_headers, get_first_system_and_module, get_id_by_email
-from app.models.ticket import Ticket
-from app.models.ticket_status import TicketStatus
+from conftest import TestingSessionLocal, auth_headers, get_first_system, get_id_by_email
+from app.infrastructure.security import get_password_hash
+from app.infrastructure.database.models.role import Role
+from app.infrastructure.database.models.ticket import Ticket
+from app.infrastructure.database.models.ticket_status import TicketStatus
+from app.infrastructure.database.models.user import User
 
 
 def create_ticket(client):
-    system_id, module_id = get_first_system_and_module()
+    system_id = get_first_system()
     response = client.post(
         "/api/tickets",
         headers=auth_headers(client, "cliente@demo.com"),
         json={
             "sistema_id": system_id,
-            "modulo_id": module_id,
             "titulo": "Error al emitir comprobante",
             "descripcion": "El sistema muestra un error al registrar la factura.",
         },
     )
     assert response.status_code == 201
     return response.json()
+
+
+def create_extra_technician(email: str = "tecnico.extra@herlles.com") -> int:
+    db = TestingSessionLocal()
+    try:
+        role = db.scalar(select(Role).where(Role.nombre == "TECNICO"))
+        assert role is not None
+        user = User(
+            cliente_id=None,
+            rol_id=role.id,
+            nombres="Tecnico",
+            apellidos="Alterno",
+            correo=email,
+            password_hash=get_password_hash("123456"),
+            activo=True,
+        )
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+        return user.id
+    finally:
+        db.close()
 
 
 def test_client_creates_ticket_with_server_owned_fields(client):
@@ -28,15 +52,18 @@ def test_client_creates_ticket_with_server_owned_fields(client):
     assert ticket["historial"][0]["tipo_evento"] == "TICKET_CREADO"
     assert ticket["categoria_predicha"] is None
     assert ticket["categoria_final"] is None
+    assert "modulo_id" not in ticket
+    assert "modulo" not in ticket
+    assert ticket["tecnico_sugerido_id"] is None
 
 
-def test_admin_assigns_ticket_to_technician(client):
+def test_supervisor_assigns_ticket_to_technician(client):
     ticket = create_ticket(client)
     technician_id = get_id_by_email("tecnico@herlles.com")
 
     response = client.patch(
         f"/api/tickets/{ticket['id']}/asignacion",
-        headers=auth_headers(client, "admin@herlles.com"),
+        headers=auth_headers(client, "supervisor@herlles.com"),
         json={"tecnico_asignado_id": technician_id},
     )
 
@@ -45,38 +72,152 @@ def test_admin_assigns_ticket_to_technician(client):
     assert body["estado"] == "ASIGNADO"
     assert body["tecnico_asignado_id"] == technician_id
     assert any(item["tipo_evento"] == "ASIGNACION_TECNICO" for item in body["historial"])
+    assert any(
+        item["tipo_evento"] == "CAMBIO_ESTADO"
+        and item["valor_anterior"] == "PENDIENTE"
+        and item["valor_nuevo"] == "ASIGNADO"
+        for item in body["historial"]
+    )
 
 
-def test_client_cannot_read_internal_messages(client):
+def test_repeated_assignment_does_not_duplicate_history_or_notification(client):
+    ticket = create_ticket(client)
+    technician_id = get_id_by_email("tecnico@herlles.com")
+    supervisor_headers = auth_headers(client, "supervisor@herlles.com")
+
+    first = client.patch(
+        f"/api/tickets/{ticket['id']}/asignacion",
+        headers=supervisor_headers,
+        json={"tecnico_asignado_id": technician_id},
+    )
+    second = client.patch(
+        f"/api/tickets/{ticket['id']}/asignacion",
+        headers=supervisor_headers,
+        json={"tecnico_asignado_id": technician_id},
+    )
+
+    assert first.status_code == 200
+    assert second.status_code == 200
+    history = second.json()["historial"]
+    assert sum(item["tipo_evento"] == "ASIGNACION_TECNICO" for item in history) == 1
+    assert sum(
+        item["tipo_evento"] == "CAMBIO_ESTADO"
+        and item["valor_anterior"] == "PENDIENTE"
+        and item["valor_nuevo"] == "ASIGNADO"
+        for item in history
+    ) == 1
+
+    notifications = client.get(
+        "/api/notificaciones",
+        headers=auth_headers(client, "tecnico@herlles.com"),
+    ).json()
+    assert sum(
+        item["tipo"] == "TICKET_ASIGNADO" and item["ticket_id"] == ticket["id"]
+        for item in notifications
+    ) == 1
+
+
+def test_backend_rejects_inconsistent_pending_and_assigned_states(client):
     ticket = create_ticket(client)
     technician_id = get_id_by_email("tecnico@herlles.com")
     admin_headers = auth_headers(client, "admin@herlles.com")
-    tech_headers = auth_headers(client, "tecnico@herlles.com")
-    client_headers = auth_headers(client, "cliente@demo.com")
 
-    client.patch(
-        f"/api/tickets/{ticket['id']}/asignacion",
+    without_technician = client.patch(
+        f"/api/tickets/{ticket['id']}/estado",
         headers=admin_headers,
+        json={"estado": "ASIGNADO"},
+    )
+    assert without_technician.status_code == 409
+
+    assigned = client.patch(
+        f"/api/tickets/{ticket['id']}/asignacion",
+        headers=auth_headers(client, "supervisor@herlles.com"),
         json={"tecnico_asignado_id": technician_id},
     )
-    client.post(
-        f"/api/tickets/{ticket['id']}/mensajes",
-        headers=tech_headers,
-        json={"mensaje": "Nota interna del equipo.", "es_interno": True},
-    )
-    client.post(
-        f"/api/tickets/{ticket['id']}/mensajes",
-        headers=tech_headers,
-        json={"mensaje": "Estamos revisando el caso.", "es_interno": False},
-    )
+    assert assigned.status_code == 200
 
-    response = client.get(f"/api/tickets/{ticket['id']}/mensajes", headers=client_headers)
+    back_to_pending = client.patch(
+        f"/api/tickets/{ticket['id']}/estado",
+        headers=admin_headers,
+        json={"estado": "PENDIENTE"},
+    )
+    assert back_to_pending.status_code == 409
+    detail = client.get(f"/api/tickets/{ticket['id']}", headers=admin_headers).json()
+    assert detail["estado"] == "ASIGNADO"
+    assert detail["tecnico_asignado_id"] == technician_id
+
+
+def test_reassignment_keeps_in_progress_state(client):
+    ticket = prepare_in_progress_ticket(client)
+    alternate_technician_id = create_extra_technician()
+
+    response = client.patch(
+        f"/api/tickets/{ticket['id']}/asignacion",
+        headers=auth_headers(client, "supervisor@herlles.com"),
+        json={"tecnico_asignado_id": alternate_technician_id},
+    )
 
     assert response.status_code == 200
-    messages = response.json()
-    assert len(messages) == 1
-    assert messages[0]["es_interno"] is False
-    assert messages[0]["mensaje"] == "Estamos revisando el caso."
+    body = response.json()
+    assert body["estado"] == "EN_PROCESO"
+    assert body["tecnico_asignado_id"] == alternate_technician_id
+
+
+def test_client_cannot_assign_or_start_a_pending_ticket(client):
+    ticket = create_ticket(client)
+    technician_id = get_id_by_email("tecnico@herlles.com")
+    client_headers = auth_headers(client, "cliente@demo.com")
+
+    assignment = client.patch(
+        f"/api/tickets/{ticket['id']}/asignacion",
+        headers=client_headers,
+        json={"tecnico_asignado_id": technician_id},
+    )
+    transition = client.patch(
+        f"/api/tickets/{ticket['id']}/estado",
+        headers=client_headers,
+        json={"estado": "EN_PROCESO"},
+    )
+
+    assert assignment.status_code == 403
+    assert transition.status_code == 409
+    detail = client.get(f"/api/tickets/{ticket['id']}", headers=client_headers).json()
+    assert detail["estado"] == "PENDIENTE"
+    assert detail["tecnico_asignado_id"] is None
+
+
+def test_other_technician_cannot_operate_assigned_ticket(client):
+    ticket = create_ticket(client)
+    assigned_technician_id = get_id_by_email("tecnico@herlles.com")
+    create_extra_technician()
+    admin_headers = auth_headers(client, "admin@herlles.com")
+    client.patch(
+        f"/api/tickets/{ticket['id']}/asignacion",
+        headers=auth_headers(client, "supervisor@herlles.com"),
+        json={"tecnico_asignado_id": assigned_technician_id},
+    )
+
+    response = client.patch(
+        f"/api/tickets/{ticket['id']}/estado",
+        headers=auth_headers(client, "tecnico.extra@herlles.com"),
+        json={"estado": "EN_PROCESO"},
+    )
+
+    assert response.status_code == 403
+    detail = client.get(f"/api/tickets/{ticket['id']}", headers=admin_headers).json()
+    assert detail["estado"] == "ASIGNADO"
+
+
+def test_ticket_message_endpoints_no_longer_exist(client):
+    ticket = create_ticket(client)
+    client_headers = auth_headers(client, "cliente@demo.com")
+
+    assert client.get(f"/api/tickets/{ticket['id']}/mensajes", headers=client_headers).status_code == 404
+    assert client.post(
+        f"/api/tickets/{ticket['id']}/mensajes",
+        headers=client_headers,
+        json={"mensaje": "Ya no existe conversacion."},
+    ).status_code == 404
 
 
 def prepare_in_progress_ticket(client):
@@ -87,7 +228,7 @@ def prepare_in_progress_ticket(client):
 
     assigned = client.patch(
         f"/api/tickets/{ticket['id']}/asignacion",
-        headers=admin_headers,
+        headers=auth_headers(client, "supervisor@herlles.com"),
         json={"tecnico_asignado_id": technician_id},
     )
     assert assigned.status_code == 200
@@ -141,10 +282,11 @@ def test_resolution_requires_non_empty_solution_without_fake_history(client):
     assert all(item["tipo_evento"] != "TICKET_RESUELTO" for item in detail["historial"])
 
 
-def test_admin_closes_resolved_ticket_and_closed_ticket_rejects_messages(client):
+def test_owner_client_closes_resolved_ticket(client):
     ticket = prepare_in_progress_ticket(client)
     admin_headers = auth_headers(client, "admin@herlles.com")
     tech_headers = auth_headers(client, "tecnico@herlles.com")
+    client_headers = auth_headers(client, "cliente@demo.com")
 
     resolved = client.patch(
         f"/api/tickets/{ticket['id']}/estado",
@@ -153,9 +295,16 @@ def test_admin_closes_resolved_ticket_and_closed_ticket_rejects_messages(client)
     )
     assert resolved.status_code == 200
 
-    response = client.patch(
+    admin_close = client.patch(
         f"/api/tickets/{ticket['id']}/estado",
         headers=admin_headers,
+        json={"estado": "CERRADO"},
+    )
+    assert admin_close.status_code == 409
+
+    response = client.patch(
+        f"/api/tickets/{ticket['id']}/estado",
+        headers=client_headers,
         json={"estado": "CERRADO"},
     )
 
@@ -164,24 +313,6 @@ def test_admin_closes_resolved_ticket_and_closed_ticket_rejects_messages(client)
     assert body["estado"] == "CERRADO"
     assert body["fecha_cierre"] is not None
     assert any(item["tipo_evento"] == "TICKET_CERRADO" for item in body["historial"])
-
-    messages = client.get(f"/api/tickets/{ticket['id']}/mensajes", headers=tech_headers)
-    assert messages.status_code == 200
-
-    public_reply = client.post(
-        f"/api/tickets/{ticket['id']}/mensajes",
-        headers=tech_headers,
-        json={"mensaje": "Nuevo mensaje luego de cierre."},
-    )
-    assert public_reply.status_code == 409
-
-    internal_note = client.post(
-        f"/api/tickets/{ticket['id']}/mensajes",
-        headers=admin_headers,
-        json={"mensaje": "Nota interna luego de cierre.", "es_interno": True},
-    )
-    assert internal_note.status_code == 409
-
 
 def test_client_history_filters_internal_operational_events(client):
     ticket = prepare_in_progress_ticket(client)
@@ -193,18 +324,13 @@ def test_client_history_filters_internal_operational_events(client):
 
     client.patch(
         f"/api/tickets/{ticket['id']}/clasificacion",
-        headers=admin_headers,
+        headers=auth_headers(client, "supervisor@herlles.com"),
         json={"categoria_final_id": categories[0]["id"]},
     )
     client.patch(
         f"/api/tickets/{ticket['id']}/prioridad",
-        headers=admin_headers,
+        headers=auth_headers(client, "supervisor@herlles.com"),
         json={"prioridad_final_id": priorities[0]["id"]},
-    )
-    client.post(
-        f"/api/tickets/{ticket['id']}/mensajes",
-        headers=tech_headers,
-        json={"mensaje": "Nota interna operativa.", "es_interno": True},
     )
     client.patch(
         f"/api/tickets/{ticket['id']}/estado",
@@ -226,9 +352,9 @@ def test_client_history_filters_internal_operational_events(client):
     assert "CAMBIO_PRIORIDAD" not in client_events
     assert "SOLUCION_REGISTRADA" not in client_events
 
-def test_admin_cannot_close_resolved_ticket_without_solution(client):
+def test_client_cannot_close_resolved_ticket_without_solution(client):
     ticket = prepare_in_progress_ticket(client)
-    admin_headers = auth_headers(client, "admin@herlles.com")
+    client_headers = auth_headers(client, "cliente@demo.com")
 
     db = TestingSessionLocal()
     try:
@@ -244,12 +370,12 @@ def test_admin_cannot_close_resolved_ticket_without_solution(client):
 
     response = client.patch(
         f"/api/tickets/{ticket['id']}/estado",
-        headers=admin_headers,
+        headers=client_headers,
         json={"estado": "CERRADO"},
     )
 
     assert response.status_code == 422
-    detail = client.get(f"/api/tickets/{ticket['id']}", headers=admin_headers).json()
+    detail = client.get(f"/api/tickets/{ticket['id']}", headers=client_headers).json()
     assert detail["estado"] == "RESUELTO"
     assert detail["fecha_cierre"] is None
     assert all(item["tipo_evento"] != "TICKET_CERRADO" for item in detail["historial"])

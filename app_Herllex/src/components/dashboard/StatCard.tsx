@@ -22,18 +22,17 @@ interface StatCardProps {
 
 export function StatCard({ title, value, icon: Icon, tone = "blue", detail }: StatCardProps) {
   return (
-    <section className="rounded-lg border border-slate-200 bg-white p-5 shadow-soft">
+    <section className="rounded-lg border border-slate-200 bg-white p-4 shadow-soft">
       <div className="flex items-start justify-between gap-4">
         <div>
           <p className="text-sm font-medium text-slate-500">{title}</p>
-          <p className="mt-3 text-3xl font-semibold text-slate-950">{value}</p>
+          <p className="mt-2 text-2xl font-semibold text-slate-950">{value}</p>
         </div>
-        <div className={cn("flex h-11 w-11 items-center justify-center rounded-md", toneClasses[tone])}>
+        <div className={cn("flex h-10 w-10 items-center justify-center rounded-md", toneClasses[tone])}>
           <Icon className="h-5 w-5" />
         </div>
       </div>
-      {detail ? <p className="mt-4 text-sm text-slate-500">{detail}</p> : null}
+      {detail ? <p className="mt-3 text-xs leading-5 text-slate-500">{detail}</p> : null}
     </section>
   );
 }
-

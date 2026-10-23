@@ -1,7 +1,14 @@
 export type TicketStatus = "Pendiente" | "Asignado" | "En proceso" | "Resuelto" | "Cerrado";
-export type TicketPriority = "Baja" | "Media" | "Alta" | "Critica";
-export type TicketCategory = "Error" | "Consulta" | "Requerimiento" | "Configuracion";
-export type SupportArea = "Frontend" | "Backend" | "Base de datos" | "Soporte";
+export type TicketPriority = "Baja" | "Media" | "Alta" | "Crítica";
+export type TicketCategory =
+  | "Error"
+  | "Consulta"
+  | "Requerimiento"
+  | "Configuración"
+  | "Mejora"
+  | "Seguridad"
+  | "Rendimiento"
+  | "Documentación";
 export interface TicketCatalogOption {
   id: string;
   nombre: string;
@@ -10,80 +17,6 @@ export interface TicketCatalogOption {
   activo?: boolean;
   nivel?: number;
   orden?: number;
-}
-
-export interface TicketActivity {
-  id: string;
-  fecha: string;
-  hora: string;
-  usuario: string;
-  accion: string;
-}
-
-export interface TicketMessage {
-  id: string;
-  autor: string;
-  rol: "Cliente" | "Tecnico" | "Interno";
-  mensaje: string;
-  fecha: string;
-  hora: string;
-  interno?: boolean;
-}
-
-export interface TicketAttachment {
-  id: string;
-  nombre: string;
-  tipo: string;
-  tamano: string;
-}
-
-export interface Ticket {
-  id: string;
-  codigo: string;
-  clienteId: string;
-  cliente: string;
-  sistemaId: string;
-  sistema: string;
-  modulo: string;
-  titulo: string;
-  descripcion: string;
-  categoriaPredicha: TicketCategory;
-  categoriaFinal: TicketCategory;
-  confianzaClasificacion: number;
-  prioridadSugerida: TicketPriority;
-  prioridadFinal: TicketPriority;
-  areaSugerida: SupportArea;
-  responsable: string;
-  responsableId: string;
-  estado: TicketStatus;
-  fechaCreacion: string;
-  fechaClasificacion: string | null;
-  fechaAsignacion: string | null;
-  fechaPrimeraRespuesta: string | null;
-  fechaResolucion: string | null;
-  fechaCierre: string | null;
-  fechaUltimaActualizacion: string;
-  historial: TicketActivity[];
-  mensajes: TicketMessage[];
-  archivosAdjuntos: TicketAttachment[];
-  solucion?: string;
-  mes: string;
-}
-
-export interface TicketMessageItem {
-  id: string;
-  ticketId: string;
-  usuarioId: string;
-  usuario: string;
-  rol: string;
-  mensaje: string;
-  esInterno: boolean;
-  fecha: string;
-}
-
-export interface TicketMessageCreatePayload {
-  mensaje: string;
-  es_interno?: boolean;
 }
 
 export interface TicketHistoryItem {
@@ -97,6 +30,17 @@ export interface TicketHistoryItem {
   valorNuevo: string | null;
   fecha: string;
 }
+
+export interface TicketAttachment {
+  id: string;
+  ticketId: string;
+  userId: string;
+  user: string;
+  originalName: string;
+  mimeType: string;
+  sizeBytes: number;
+  createdAt: string;
+}
 export interface TicketListItem {
   id: string;
   codigo: string;
@@ -106,8 +50,6 @@ export interface TicketListItem {
   usuarioCreador: string;
   sistemaId: string;
   sistema: string;
-  moduloId: string;
-  modulo: string | null;
   titulo: string;
   descripcion: string;
   categoriaPredichaId: string | null;
@@ -122,6 +64,8 @@ export interface TicketListItem {
   areaSugerida: string | null;
   tecnicoAsignadoId: string | null;
   tecnico: string | null;
+  tecnicoSugeridoId: string | null;
+  tecnicoSugerido: string | null;
   responsableId: string;
   responsable: string;
   estadoId: string;
@@ -136,7 +80,7 @@ export interface TicketListItem {
   fechaUltimaActualizacion: string;
 }
 
-export type TicketDetail = TicketListItem;
+export type TicketDetail = TicketListItem & { conformidadCorregibleHasta: string | null };
 
 export interface TicketListFilters {
   page?: number;
@@ -160,8 +104,8 @@ export interface TicketListResult {
 }
 
 export interface CreateTicketPayload {
+  cliente_id?: number;
   sistema_id: number;
-  modulo_id: number;
   titulo: string;
   descripcion: string;
 }

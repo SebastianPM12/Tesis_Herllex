@@ -1,4 +1,4 @@
-import { Edit3, Plus, Power, PowerOff, Search, ServerCog } from "lucide-react";
+import { Edit3, Link2, Plus, Power, PowerOff, Search, ServerCog } from "lucide-react";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { ActionMenu } from "../../components/common/ActionMenu";
 import { Badge } from "../../components/common/Badge";
@@ -14,19 +14,25 @@ import { SearchableSelect } from "../../components/common/SearchableSelect";
 import { Skeleton } from "../../components/common/Skeleton";
 import { useToast } from "../../components/common/ToastProvider";
 import { FormField, inputClassName, textareaClassName } from "../../components/forms/FormField";
-import { createSystem, getApiErrorMessage, getClients, getSystems, updateSystem } from "../../services/api";
+import {
+  createClientSystemAssociation,
+  createSystem,
+  getApiErrorMessage,
+  getClients,
+  getSystems,
+  updateClientSystemAssociation,
+  updateSystem,
+} from "../../services/api";
 import type { Client } from "../../types/client";
 import type { ManagedSystem, SystemCreatePayload, SystemListFilters, SystemUpdatePayload } from "../../types/system";
 
 interface SystemFormState {
-  clienteId: string;
   nombre: string;
   descripcion: string;
   activo: boolean;
 }
 
 const emptyForm: SystemFormState = {
-  clienteId: "",
   nombre: "",
   descripcion: "",
   activo: true,
@@ -40,7 +46,6 @@ function isSystemActive(system: ManagedSystem) {
 
 function toFormState(system: ManagedSystem): SystemFormState {
   return {
-    clienteId: system.clienteId ?? "",
     nombre: system.nombre,
     descripcion: system.descripcion ?? "",
     activo: isSystemActive(system),
@@ -73,39 +78,46 @@ export default function AdminSystems() {
   const [saving, setSaving] = useState(false);
   const [statusTarget, setStatusTarget] = useState<ManagedSystem | null>(null);
   const [statusSaving, setStatusSaving] = useState(false);
+  const [associationTarget, setAssociationTarget] = useState<ManagedSystem | null>(null);
+  const [selectedClientIds, setSelectedClientIds] = useState<string[]>([]);
+  const [associationSaving, setAssociationSaving] = useState(false);
 
-  const loadSystems = () => {
+  const loadSystems = async () => {
     setLoading(true);
     setErrorMessage(null);
 
     const filters: SystemListFilters = {};
-    if (clientFilter !== "todos") filters.clienteId = clientFilter;
     if (statusFilter !== "todos") filters.activo = statusFilter === "activos";
 
-    Promise.all([getClients(), getSystems(filters)])
-      .then(([loadedClients, loadedSystems]) => {
-        setClients(loadedClients);
-        setSystems(loadedSystems);
-      })
-      .catch((error) => setErrorMessage(getApiErrorMessage(error, "No se pudo cargar sistemas.")))
-      .finally(() => setLoading(false));
+    try {
+      const [loadedClients, loadedSystems] = await Promise.all([getClients(), getSystems(filters)]);
+      setClients(loadedClients);
+      setSystems(loadedSystems);
+    } catch (error) {
+      setErrorMessage(getApiErrorMessage(error, "No se pudo cargar sistemas."));
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
-    loadSystems();
+    void loadSystems();
   }, [clientFilter, statusFilter]);
 
   const filtered = useMemo(() => {
     const normalized = query.trim().toLowerCase();
-    if (!normalized) return systems;
-    return systems.filter((system) =>
-      [system.nombre, system.cliente, system.descripcion, system.estado, system.id, system.clienteId]
+    const byClient = clientFilter === "todos"
+      ? systems
+      : systems.filter((system) => system.clientes.some((client) => client.clientId === clientFilter && client.active));
+    if (!normalized) return byClient;
+    return byClient.filter((system) =>
+      [system.nombre, system.descripcion, system.estado, system.id, ...system.clientes.map((client) => client.client)]
         .filter(Boolean)
         .join(" ")
         .toLowerCase()
         .includes(normalized),
     );
-  }, [systems, query]);
+  }, [systems, query, clientFilter]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const paginatedSystems = useMemo(() => {
@@ -118,21 +130,9 @@ export default function AdminSystems() {
     if (page > totalPages) setPage(totalPages);
   }, [page, totalPages]);
 
-  const matchesCurrentFilters = (system: ManagedSystem) => {
-    const active = isSystemActive(system);
-    const matchesClient = clientFilter === "todos" || system.clienteId === clientFilter;
-    const matchesStatus = statusFilter === "todos" || active === (statusFilter === "activos");
-    return matchesClient && matchesStatus;
-  };
-
   const openCreateModal = () => {
-    if (clients.length === 0) {
-      notify({ type: "error", title: "No hay clientes", message: "Registra un cliente antes de crear sistemas." });
-      return;
-    }
-
     setEditingSystem(null);
-    setForm({ ...emptyForm, clienteId: clientFilter !== "todos" ? clientFilter : clients[0].id });
+    setForm(emptyForm);
     setFormErrors({});
     setFormOpen(true);
   };
@@ -154,7 +154,6 @@ export default function AdminSystems() {
 
   const validateForm = () => {
     const nextErrors: Record<string, string> = {};
-    if (!form.clienteId) nextErrors.clienteId = "Selecciona un cliente";
     if (form.nombre.trim().length < 2) nextErrors.nombre = "Minimo 2 caracteres";
     if (form.nombre.trim().length > 140) nextErrors.nombre = "Maximo 140 caracteres";
     setFormErrors(nextErrors);
@@ -162,7 +161,6 @@ export default function AdminSystems() {
   };
 
   const buildPayload = (): SystemCreatePayload => ({
-    cliente_id: Number(form.clienteId),
     nombre: form.nombre.trim(),
     descripcion: form.descripcion.trim() || null,
     activo: form.activo,
@@ -177,14 +175,13 @@ export default function AdminSystems() {
       if (editingSystem) {
         const payload: SystemUpdatePayload = buildPayload();
         const updated = await updateSystem(editingSystem.id, payload);
-        setSystems((current) => current.map((system) => (system.id === updated.id ? updated : system)).filter(matchesCurrentFilters));
         notify({ type: "success", title: "Sistema actualizado", message: updated.nombre });
       } else {
         const created = await createSystem(buildPayload());
-        setSystems((current) => (matchesCurrentFilters(created) ? [created, ...current] : current));
         setPage(1);
         notify({ type: "success", title: "Sistema registrado", message: created.nombre });
       }
+      await loadSystems();
       setFormOpen(false);
       setEditingSystem(null);
       setForm(emptyForm);
@@ -204,7 +201,7 @@ export default function AdminSystems() {
     try {
       setStatusSaving(true);
       const updated = await updateSystem(statusTarget.id, { activo: nextStatus });
-      setSystems((current) => current.map((system) => (system.id === updated.id ? updated : system)).filter(matchesCurrentFilters));
+      await loadSystems();
       notify({
         type: "success",
         title: nextStatus ? "Sistema activado" : "Sistema desactivado",
@@ -218,11 +215,56 @@ export default function AdminSystems() {
     }
   };
 
+  const openAssociations = (system: ManagedSystem) => {
+    setAssociationTarget(system);
+    setSelectedClientIds(system.clientes.filter((client) => client.active).map((client) => client.clientId));
+  };
+
+  const toggleClientSelection = (clientId: string) => {
+    setSelectedClientIds((current) =>
+      current.includes(clientId) ? current.filter((id) => id !== clientId) : [...current, clientId],
+    );
+  };
+
+  const saveAssociations = async () => {
+    if (!associationTarget) return;
+    const existingByClient = new Map(associationTarget.clientes.map((item) => [item.clientId, item]));
+
+    try {
+      setAssociationSaving(true);
+      await Promise.all(
+        clients.map((client) => {
+          const shouldBeActive = selectedClientIds.includes(client.id);
+          const existing = existingByClient.get(client.id);
+          if (!existing && shouldBeActive) {
+            return createClientSystemAssociation({
+              cliente_id: Number(client.id),
+              sistema_id: Number(associationTarget.id),
+              activo: true,
+            });
+          }
+          if (existing && existing.active !== shouldBeActive) {
+            return updateClientSystemAssociation(existing.associationId, shouldBeActive);
+          }
+          return Promise.resolve(null);
+        }),
+      );
+      await loadSystems();
+      notify({ type: "success", title: "Asociaciones actualizadas", message: associationTarget.nombre });
+      setAssociationTarget(null);
+      setSelectedClientIds([]);
+    } catch (error) {
+      notify({ type: "error", title: "No se pudieron guardar las asociaciones", message: getApiErrorMessage(error) });
+    } finally {
+      setAssociationSaving(false);
+    }
+  };
+
   return (
     <div>
       <PageHeader
-        title="Sistemas por cliente"
-        description="Gestiona las aplicaciones asociadas a cada empresa y su disponibilidad operativa."
+        title="Sistemas"
+        description="Administra el catalogo de productos y sus asociaciones con empresas cliente."
         action={
           <Button icon={<Plus className="h-4 w-4" />} type="button" onClick={openCreateModal}>
             Nuevo sistema
@@ -307,7 +349,9 @@ export default function AdminSystems() {
                           <ServerCog className="h-5 w-5" />
                         </div>
                         <h2 className="mt-4 break-words text-lg font-semibold text-slate-950">{system.nombre}</h2>
-                        <p className="mt-1 break-words text-sm text-slate-500">{system.cliente}</p>
+                        <p className="mt-1 break-words text-sm text-slate-500">
+                          {system.clientes.filter((client) => client.active).map((client) => client.client).join(", ") || "Sin clientes asociados"}
+                        </p>
                       </div>
                       <Badge tone={active ? "green" : "slate"}>{active ? "Activo" : "Inactivo"}</Badge>
                     </div>
@@ -316,8 +360,8 @@ export default function AdminSystems() {
 
                     <div className="mt-5 grid gap-3 border-t border-slate-100 pt-4 text-sm">
                       <div className="flex items-center justify-between gap-3">
-                        <span className="text-slate-500">Cliente ID</span>
-                        <span className="font-medium text-slate-900">{system.clienteId ?? "-"}</span>
+                        <span className="text-slate-500">Clientes asociados</span>
+                        <span className="font-medium text-slate-900">{system.clientes.filter((client) => client.active).length}</span>
                       </div>
                       <div className="flex items-center justify-between gap-3">
                         <span className="text-slate-500">Creacion</span>
@@ -333,6 +377,11 @@ export default function AdminSystems() {
                             label: "Editar",
                             icon: <Edit3 className="h-4 w-4" />,
                             onSelect: () => openEditModal(system),
+                          },
+                          {
+                            label: "Gestionar clientes",
+                            icon: <Link2 className="h-4 w-4" />,
+                            onSelect: () => openAssociations(system),
                           },
                           {
                             label: active ? "Desactivar" : "Activar",
@@ -357,7 +406,7 @@ export default function AdminSystems() {
       <Modal
         open={formOpen}
         title={editingSystem ? "Editar sistema" : "Nuevo sistema"}
-        description="Sistema asociado a una empresa cliente."
+        description="Producto de software disponible para asociar a una o varias empresas."
         onClose={closeFormModal}
         footer={
           <div className="flex justify-end gap-2">
@@ -371,16 +420,6 @@ export default function AdminSystems() {
         }
       >
         <form id="system-form" className="space-y-4" onSubmit={handleSubmit}>
-          <FormField label="Cliente" error={formErrors.clienteId}>
-            <SearchableSelect
-              value={form.clienteId}
-              options={clients.map((client) => ({ value: client.id, label: getClientName(client) }))}
-              placeholder="Selecciona un cliente"
-              searchPlaceholder="Buscar cliente..."
-              emptyMessage="Sin clientes encontrados"
-              onChange={(value) => setForm((current) => ({ ...current, clienteId: value }))}
-            />
-          </FormField>
           <FormField label="Nombre del sistema" error={formErrors.nombre}>
             <input className={inputClassName} value={form.nombre} onChange={(event) => setForm((current) => ({ ...current, nombre: event.target.value }))} />
           </FormField>
@@ -401,6 +440,63 @@ export default function AdminSystems() {
             Sistema activo
           </label>
         </form>
+      </Modal>
+
+      <Modal
+        open={Boolean(associationTarget)}
+        title="Clientes asociados"
+        description={associationTarget ? `Define que empresas pueden utilizar ${associationTarget.nombre}.` : undefined}
+        onClose={() => {
+          if (!associationSaving) {
+            setAssociationTarget(null);
+            setSelectedClientIds([]);
+          }
+        }}
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                setAssociationTarget(null);
+                setSelectedClientIds([]);
+              }}
+              disabled={associationSaving}
+            >
+              Cancelar
+            </Button>
+            <Button type="button" loading={associationSaving} onClick={saveAssociations}>
+              Guardar asociaciones
+            </Button>
+          </div>
+        }
+      >
+        {clients.length === 0 ? (
+          <EmptyState title="No hay clientes" description="Registra una empresa antes de crear asociaciones." />
+        ) : (
+          <div className="max-h-80 space-y-2 overflow-y-auto pr-1">
+            {clients.map((client) => {
+              const clientName = getClientName(client);
+              return (
+                <label
+                  key={client.id}
+                  className="flex cursor-pointer items-center gap-3 rounded-md border border-slate-200 px-3 py-3 hover:bg-slate-50"
+                >
+                  <input
+                    checked={selectedClientIds.includes(client.id)}
+                    className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                    type="checkbox"
+                    onChange={() => toggleClientSelection(client.id)}
+                  />
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-medium text-slate-900">{clientName}</span>
+                    <span className="block text-xs text-slate-500">RUC {client.ruc || "no registrado"}</span>
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+        )}
       </Modal>
 
       <ConfirmDialog

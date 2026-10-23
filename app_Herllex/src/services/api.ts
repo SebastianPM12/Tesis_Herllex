@@ -1,35 +1,39 @@
-import axios from "axios";
-import { mockSystems } from "../data/mockSystems";
-import { mockTickets } from "../data/mockTickets";
 import type { Client, ClientCreatePayload, ClientListFilters, ClientUpdatePayload } from "../types/client";
 import type { BackendDashboardResponse, DashboardMetricItem, DashboardStats } from "../types/dashboard";
-import type { ManagedModule, ModuleCreatePayload, ModuleListFilters, ModuleUpdatePayload } from "../types/module";
 import type { Notification as AppNotification } from "../types/notification";
-import type { ManagedSystem, SystemCreatePayload, SystemListFilters, SystemUpdatePayload } from "../types/system";
+import type { OperationalReport, ReportFilters } from "../types/report";
+import type {
+  ClientSystemAssociation,
+  ClientSystemAssociationCreatePayload,
+  ManagedSystem,
+  SystemCreatePayload,
+  SystemListFilters,
+  SystemUpdatePayload,
+} from "../types/system";
 import type {
   CreateTicketPayload,
-  Ticket,
   TicketCatalogOption,
+  TicketAttachment,
   TicketDetail,
   TicketListFilters,
   TicketListItem,
   TicketHistoryItem,
-  TicketMessageCreatePayload,
-  TicketMessageItem,
   TicketListResult,
   TicketCategory,
-  TicketMessage,
   TicketPriority,
   TicketStatus,
-  UpdateTicketPayload,
 } from "../types/ticket";
-import type { BackendUserRole, LoginCredentials, PasswordChangePayload, PasswordResetResult, ProfileUpdatePayload, RequiredPasswordChangePayload, User, UserCreatePayload, UserListFilters, UserRole, UserUpdatePayload } from "../types/user";
+import type { BackendUserRole, LoginCredentials, PasswordChangePayload, PasswordResetResult, ProfileUpdatePayload, RequiredPasswordChangePayload, User, UserCreatePayload, UserListFilters, UserRole, UserRoleOption, UserUpdatePayload } from "../types/user";
 import { formatDurationMinutes } from "../utils/formatters";
-
-const apiBaseUrl = import.meta.env.VITE_API_URL ?? "http://127.0.0.1:8000";
-const persistentTokenKey = "herlles-support-token";
-const sessionTokenKey = "herlles-support-session-token";
-export const authUnauthorizedEvent = "herlles-auth-unauthorized";
+import { apiClient } from "./httpClient";
+export {
+  apiClient,
+  authUnauthorizedEvent,
+  clearStoredAuthToken,
+  getApiErrorMessage,
+  getStoredAuthToken,
+  setStoredAuthToken,
+} from "./httpClient";
 
 interface BackendUser {
   id: number;
@@ -54,54 +58,35 @@ interface BackendLoginResponse {
   user: BackendUser;
 }
 
+interface BackendRole {
+  id: number;
+  nombre: string;
+  descripcion: string | null;
+}
+
 export interface AuthSession {
   accessToken: string;
   tokenType: string;
   user: User;
 }
 
-export const apiClient = axios.create({
-  baseURL: apiBaseUrl,
-  headers: {
-    "Content-Type": "application/json",
-  },
-});
-
-function hasBrowserStorage() {
-  return typeof window !== "undefined";
-}
-
-export function getStoredAuthToken(): string | null {
-  if (!hasBrowserStorage()) return null;
-  return window.localStorage.getItem(persistentTokenKey) ?? window.sessionStorage.getItem(sessionTokenKey);
-}
-
-export function setStoredAuthToken(token: string, remember: boolean) {
-  if (!hasBrowserStorage()) return;
-  if (remember) {
-    window.localStorage.setItem(persistentTokenKey, token);
-    window.sessionStorage.removeItem(sessionTokenKey);
-    return;
-  }
-  window.sessionStorage.setItem(sessionTokenKey, token);
-  window.localStorage.removeItem(persistentTokenKey);
-}
-
-export function clearStoredAuthToken() {
-  if (!hasBrowserStorage()) return;
-  window.localStorage.removeItem(persistentTokenKey);
-  window.sessionStorage.removeItem(sessionTokenKey);
-}
-
 const roleMap: Record<BackendUserRole, UserRole> = {
   CLIENTE: "cliente",
   TECNICO: "tecnico",
+  SUPERVISOR_TECNICO: "supervisor",
   ADMINISTRADOR: "admin",
+};
+
+const roleLabels: Record<BackendUserRole, string> = {
+  CLIENTE: "Cliente",
+  TECNICO: "Técnico",
+  SUPERVISOR_TECNICO: "Supervisor Técnico",
+  ADMINISTRADOR: "Administrador",
 };
 
 function getBackendUserRole(role: string): BackendUserRole {
   const normalized = role.toUpperCase();
-  if (normalized === "CLIENTE" || normalized === "TECNICO" || normalized === "ADMINISTRADOR") {
+  if (normalized === "CLIENTE" || normalized === "TECNICO" || normalized === "SUPERVISOR_TECNICO" || normalized === "ADMINISTRADOR") {
     return normalized;
   }
   throw new Error(`Rol no soportado por el frontend: ${role}`);
@@ -128,53 +113,6 @@ function mapBackendUser(user: BackendUser): User {
     fechaCreacion: user.fecha_creacion,
     fechaActualizacion: user.fecha_actualizacion,
   };
-}
-
-apiClient.interceptors.request.use((config) => {
-  const token = getStoredAuthToken();
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
-  }
-  return config;
-});
-
-apiClient.interceptors.response.use(
-  (response) => response,
-  (error) => {
-    if (axios.isAxiosError(error) && error.response?.status === 401) {
-      clearStoredAuthToken();
-      if (hasBrowserStorage()) {
-        window.dispatchEvent(new Event(authUnauthorizedEvent));
-      }
-    }
-    return Promise.reject(error);
-  },
-);
-
-export function getApiErrorMessage(error: unknown, fallback = "No se pudo completar la operacion.") {
-  if (axios.isAxiosError(error)) {
-    const detail = (error.response?.data as { detail?: unknown } | undefined)?.detail;
-    if (typeof detail === "string") return detail;
-    if (Array.isArray(detail)) {
-      const messages = detail
-        .map((item) => {
-          if (item && typeof item === "object" && "msg" in item) {
-            return String((item as { msg: unknown }).msg);
-          }
-          return null;
-        })
-        .filter(Boolean);
-      if (messages.length > 0) return messages.join(" ");
-    }
-    if (error.response?.status === 401) return "Credenciales incorrectas o sesion vencida.";
-    if (error.response?.status === 403) return "No tienes permisos para realizar esta accion.";
-    if (error.response?.status === 404) return "El recurso solicitado no existe.";
-    if (error.response?.status === 409) return "Existe un conflicto con los datos enviados.";
-    if (error.response?.status === 422) return "Revisa los datos ingresados.";
-    if (error.response?.status && error.response.status >= 500) return "El backend no pudo procesar la solicitud.";
-    if (error.code === "ERR_NETWORK") return "No se pudo conectar con el backend.";
-  }
-  return error instanceof Error ? error.message : fallback;
 }
 
 export async function login(credentials: LoginCredentials): Promise<AuthSession> {
@@ -213,6 +151,19 @@ export async function getUsers(filters: UserListFilters = {}): Promise<User[]> {
   return response.data.map(mapBackendUser);
 }
 
+export async function getUserRoles(): Promise<UserRoleOption[]> {
+  const response = await apiClient.get<BackendRole[]>("/api/catalogos/roles");
+  return response.data.map((role) => {
+    const name = getBackendUserRole(role.nombre);
+    return {
+      id: role.id,
+      name,
+      label: roleLabels[name],
+      description: role.descripcion,
+    };
+  });
+}
+
 
 export async function createUser(payload: UserCreatePayload): Promise<User> {
   const response = await apiClient.post<BackendUser>("/api/usuarios", payload);
@@ -229,41 +180,6 @@ export async function resetUserPassword(id: string | number): Promise<PasswordRe
   return response.data;
 }
 
-let ticketsStore: Ticket[] = [...mockTickets];
-let systemsStore: ManagedSystem[] = [...mockSystems];
-
-const delay = <T>(data: T, ms = 420): Promise<T> =>
-  new Promise((resolve) => {
-    window.setTimeout(() => resolve(data), ms);
-  });
-
-const nowString = () => {
-  const date = new Date();
-  return date.toISOString().slice(0, 16).replace("T", " ");
-};
-
-const splitDateTime = (value: string) => {
-  const [fecha, hora = "00:00"] = value.split(" ");
-  return { fecha, hora };
-};
-
-const addHistory = (ticket: Ticket, usuario: string, accion: string, timestamp = nowString()): Ticket["historial"] => {
-  const { fecha, hora } = splitDateTime(timestamp);
-  return [
-    ...ticket.historial,
-    {
-      id: `${ticket.codigo}-h${ticket.historial.length + 1}`,
-      fecha,
-      hora,
-      usuario,
-      accion,
-    },
-  ];
-};
-export async function getTickets(): Promise<Ticket[]> {
-  return delay([...ticketsStore]);
-}
-
 interface BackendTicket {
   id: number;
   codigo: string;
@@ -273,8 +189,6 @@ interface BackendTicket {
   usuario_creador: string;
   sistema_id: number;
   sistema: string;
-  modulo_id: number | null;
-  modulo: string | null;
   titulo: string;
   descripcion: string;
   categoria_predicha_id: number | null;
@@ -289,6 +203,8 @@ interface BackendTicket {
   area_sugerida: string | null;
   tecnico_asignado_id: number | null;
   tecnico: string | null;
+  tecnico_sugerido_id: number | null;
+  tecnico_sugerido: string | null;
   estado_id: number;
   estado: string;
   solucion: string | null;
@@ -299,6 +215,7 @@ interface BackendTicket {
   fecha_resolucion: string | null;
   fecha_cierre: string | null;
   fecha_actualizacion: string;
+  conformidad_corregible_hasta?: string | null;
 }
 
 interface BackendCategory {
@@ -319,17 +236,6 @@ interface BackendTicketStatus {
   nombre: string;
   orden: number;
 }
-interface BackendTicketMessage {
-  id: number;
-  ticket_id: number;
-  usuario_id: number;
-  usuario: string;
-  rol: string;
-  mensaje: string;
-  es_interno: boolean;
-  fecha: string;
-}
-
 interface BackendTicketHistory {
   id: number;
   ticket_id: number;
@@ -340,6 +246,16 @@ interface BackendTicketHistory {
   valor_anterior: string | null;
   valor_nuevo: string | null;
   fecha: string;
+}
+interface BackendTicketAttachment {
+  id: number;
+  ticket_id: number;
+  usuario_id: number;
+  usuario: string;
+  nombre_original: string;
+  tipo_mime: string;
+  tamano_bytes: number;
+  fecha_creacion: string;
 }
 interface BackendTicketListResponse {
   items: BackendTicket[];
@@ -358,11 +274,15 @@ const ticketCatalogLabels: Record<string, string> = {
   ERROR: "Error",
   CONSULTA: "Consulta",
   REQUERIMIENTO: "Requerimiento",
-  CONFIGURACION: "Configuracion",
+  CONFIGURACION: "Configuración",
+  MEJORA: "Mejora",
+  SEGURIDAD: "Seguridad",
+  RENDIMIENTO: "Rendimiento",
+  DOCUMENTACION: "Documentación",
   BAJA: "Baja",
   MEDIA: "Media",
   ALTA: "Alta",
-  CRITICA: "Critica",
+  CRITICA: "Crítica",
 };
 
 function formatCatalogValue(value: string | null): string | null {
@@ -424,19 +344,6 @@ function mapTicketStatus(status: BackendTicketStatus): TicketCatalogOption {
     orden: status.orden,
   };
 }
-function mapBackendTicketMessage(message: BackendTicketMessage): TicketMessageItem {
-  return {
-    id: String(message.id),
-    ticketId: String(message.ticket_id),
-    usuarioId: String(message.usuario_id),
-    usuario: message.usuario,
-    rol: formatCatalogValue(message.rol) ?? message.rol,
-    mensaje: message.mensaje,
-    esInterno: message.es_interno,
-    fecha: message.fecha,
-  };
-}
-
 function mapBackendTicketHistory(item: BackendTicketHistory): TicketHistoryItem {
   return {
     id: String(item.id),
@@ -451,10 +358,23 @@ function mapBackendTicketHistory(item: BackendTicketHistory): TicketHistoryItem 
   };
 }
 
+function mapBackendTicketAttachment(item: BackendTicketAttachment): TicketAttachment {
+  return {
+    id: String(item.id),
+    ticketId: String(item.ticket_id),
+    userId: String(item.usuario_id),
+    user: item.usuario,
+    originalName: item.nombre_original,
+    mimeType: item.tipo_mime,
+    sizeBytes: item.tamano_bytes,
+    createdAt: item.fecha_creacion,
+  };
+}
+
 function sortByDateAsc<T extends { fecha: string }>(items: T[]) {
   return [...items].sort((left, right) => new Date(left.fecha).getTime() - new Date(right.fecha).getTime());
 }
-function mapBackendTicket(ticket: BackendTicket): TicketListItem {
+function mapBackendTicket(ticket: BackendTicket): TicketDetail {
   const tecnicoId = stringId(ticket.tecnico_asignado_id);
   const tecnico = ticket.tecnico?.trim() || null;
 
@@ -467,8 +387,6 @@ function mapBackendTicket(ticket: BackendTicket): TicketListItem {
     usuarioCreador: ticket.usuario_creador,
     sistemaId: String(ticket.sistema_id),
     sistema: ticket.sistema,
-    moduloId: ticket.modulo_id === null ? "" : String(ticket.modulo_id),
-    modulo: ticket.modulo,
     titulo: ticket.titulo,
     descripcion: ticket.descripcion,
     categoriaPredichaId: stringId(ticket.categoria_predicha_id),
@@ -483,6 +401,8 @@ function mapBackendTicket(ticket: BackendTicket): TicketListItem {
     areaSugerida: ticket.area_sugerida,
     tecnicoAsignadoId: tecnicoId,
     tecnico,
+    tecnicoSugeridoId: stringId(ticket.tecnico_sugerido_id),
+    tecnicoSugerido: ticket.tecnico_sugerido?.trim() || null,
     responsableId: tecnicoId ?? "",
     responsable: tecnico ?? "No asignado",
     estadoId: String(ticket.estado_id),
@@ -495,6 +415,7 @@ function mapBackendTicket(ticket: BackendTicket): TicketListItem {
     fechaResolucion: ticket.fecha_resolucion,
     fechaCierre: ticket.fecha_cierre,
     fechaUltimaActualizacion: ticket.fecha_actualizacion,
+    conformidadCorregibleHasta: ticket.conformidad_corregible_hasta ?? null,
   };
 }
 
@@ -530,22 +451,32 @@ export async function getTicketById(id: string | number): Promise<TicketDetail |
 
 export async function createTicket(payload: CreateTicketPayload): Promise<TicketDetail> {
   const response = await apiClient.post<BackendTicket>("/api/tickets", payload);
+  emitTicketsChanged();
   return mapBackendTicket(response.data);
-}
-
-export async function getTicketMessages(ticketId: string | number): Promise<TicketMessageItem[]> {
-  const response = await apiClient.get<BackendTicketMessage[]>(`/api/tickets/${ticketId}/mensajes`);
-  return sortByDateAsc(response.data.map(mapBackendTicketMessage));
-}
-
-export async function createTicketMessage(ticketId: string | number, payload: TicketMessageCreatePayload): Promise<TicketMessageItem> {
-  const response = await apiClient.post<BackendTicketMessage>(`/api/tickets/${ticketId}/mensajes`, payload);
-  return mapBackendTicketMessage(response.data);
 }
 
 export async function getTicketHistory(ticketId: string | number): Promise<TicketHistoryItem[]> {
   const response = await apiClient.get<BackendTicketHistory[]>(`/api/tickets/${ticketId}/historial`);
   return sortByDateAsc(response.data.map(mapBackendTicketHistory));
+}
+
+export async function getTicketAttachments(ticketId: string | number): Promise<TicketAttachment[]> {
+  const response = await apiClient.get<BackendTicketAttachment[]>(`/api/tickets/${ticketId}/adjuntos`);
+  return response.data.map(mapBackendTicketAttachment);
+}
+
+export async function uploadTicketAttachments(ticketId: string | number, files: File[]): Promise<TicketAttachment[]> {
+  const formData = new FormData();
+  files.forEach((file) => formData.append("files", file));
+  const response = await apiClient.post<BackendTicketAttachment[]>(`/api/tickets/${ticketId}/adjuntos`, formData);
+  return response.data.map(mapBackendTicketAttachment);
+}
+
+export async function downloadTicketAttachment(ticketId: string | number, attachmentId: string | number): Promise<Blob> {
+  const response = await apiClient.get(`/api/tickets/${ticketId}/adjuntos/${attachmentId}/download`, {
+    responseType: "blob",
+  });
+  return response.data as Blob;
 }
 
 export async function getTicketCategories(): Promise<TicketCatalogOption[]> {
@@ -567,6 +498,7 @@ export async function assignTicket(id: string | number, technicianId: string | n
   const response = await apiClient.patch<BackendTicket>(`/api/tickets/${id}/asignacion`, {
     tecnico_asignado_id: Number(technicianId),
   });
+  emitTicketsChanged();
   return mapBackendTicket(response.data);
 }
 
@@ -578,6 +510,26 @@ export async function updateTicketStatus(id: string | number, statusId: string |
     payload.solucion = solution;
   }
   const response = await apiClient.patch<BackendTicket>(`/api/tickets/${id}/estado`, payload);
+  emitTicketsChanged();
+  return mapBackendTicket(response.data);
+}
+
+export async function confirmTicketClosure(id: string | number): Promise<TicketDetail> {
+  const response = await apiClient.post<BackendTicket>(`/api/tickets/${id}/conformidad`);
+  emitTicketsChanged();
+  return mapBackendTicket(response.data);
+}
+
+export async function rejectTicketResolution(id: string | number, reason: string, correction = false): Promise<TicketDetail> {
+  const action = correction ? "corregir-conformidad" : "no-conformidad";
+  const response = await apiClient.post<BackendTicket>(`/api/tickets/${id}/${action}`, { motivo: reason });
+  emitTicketsChanged();
+  return mapBackendTicket(response.data);
+}
+
+export async function changeTicketStatusExceptionally(id: string | number, statusId: string | number): Promise<TicketDetail> {
+  const response = await apiClient.post<BackendTicket>(`/api/tickets/${id}/estado-excepcional`, { estado_id: Number(statusId) });
+  emitTicketsChanged();
   return mapBackendTicket(response.data);
 }
 
@@ -585,6 +537,7 @@ export async function updateTicketClassification(id: string | number, categoryId
   const response = await apiClient.patch<BackendTicket>(`/api/tickets/${id}/clasificacion`, {
     categoria_final_id: Number(categoryId),
   });
+  emitTicketsChanged();
   return mapBackendTicket(response.data);
 }
 
@@ -592,107 +545,9 @@ export async function updateTicketPriority(id: string | number, priorityId: stri
   const response = await apiClient.patch<BackendTicket>(`/api/tickets/${id}/prioridad`, {
     prioridad_final_id: Number(priorityId),
   });
+  emitTicketsChanged();
   return mapBackendTicket(response.data);
 }
-export async function updateTicket(id: string, payload: UpdateTicketPayload): Promise<Ticket | undefined> {
-  let updated: Ticket | undefined;
-  ticketsStore = ticketsStore.map((ticket) => {
-    if (ticket.id !== id && ticket.codigo !== id) return ticket;
-
-    const updatedAt = nowString();
-    const nextStatus = payload.estado ?? ticket.estado;
-    const wasAssigned = payload.responsableId && payload.responsableId !== ticket.responsableId;
-    const categoryChanged = payload.categoriaFinal && payload.categoriaFinal !== ticket.categoriaFinal;
-    const priorityChanged = payload.prioridadFinal && payload.prioridadFinal !== ticket.prioridadFinal;
-    const statusChanged = payload.estado && payload.estado !== ticket.estado;
-    const statusAction =
-      payload.estado === "En proceso"
-        ? "Tecnico inicio atencion"
-        : payload.estado === "Resuelto"
-          ? "Ticket resuelto"
-          : payload.estado === "Cerrado"
-            ? "Ticket cerrado"
-            : payload.estado
-              ? `Estado cambiado: ${payload.estado}`
-              : "Cambios guardados por soporte tecnico";
-    const action =
-      wasAssigned
-        ? `Ticket asignado a ${payload.responsable}`
-        : categoryChanged
-          ? `Categoria corregida: ${payload.categoriaFinal}`
-          : priorityChanged
-            ? `Prioridad establecida: ${payload.prioridadFinal}`
-            : statusChanged
-              ? statusAction
-              : "Cambios guardados por soporte tecnico";
-
-    updated = {
-      ...ticket,
-      ...payload,
-      estado: wasAssigned && nextStatus === "Pendiente" ? "Asignado" : nextStatus,
-      fechaAsignacion: wasAssigned && !ticket.fechaAsignacion ? updatedAt : ticket.fechaAsignacion,
-      fechaPrimeraRespuesta: nextStatus === "En proceso" && !ticket.fechaPrimeraRespuesta ? updatedAt : ticket.fechaPrimeraRespuesta,
-      fechaResolucion: nextStatus === "Resuelto" && !ticket.fechaResolucion ? updatedAt : ticket.fechaResolucion,
-      fechaCierre: nextStatus === "Cerrado" && !ticket.fechaCierre ? updatedAt : ticket.fechaCierre,
-      fechaUltimaActualizacion: updatedAt,
-      historial: addHistory(ticket, "Soporte Herlles", action, updatedAt),
-    };
-
-
-
-    return updated;
-  });
-
-  return delay(updated, 520);
-}
-
-export async function sendTicketMessage(
-  id: string,
-  payload: { autor: string; rol: "Cliente" | "Tecnico" | "Interno"; mensaje: string; interno?: boolean },
-): Promise<Ticket | undefined> {
-  const createdAt = nowString();
-  const { fecha, hora } = splitDateTime(createdAt);
-  let updated: Ticket | undefined;
-
-  ticketsStore = ticketsStore.map((ticket) => {
-    if (ticket.id !== id && ticket.codigo !== id) return ticket;
-
-    const message: TicketMessage = {
-      id: `${ticket.codigo}-m${ticket.mensajes.length + 1}`,
-      autor: payload.autor,
-      rol: payload.rol,
-      mensaje: payload.mensaje,
-      fecha,
-      hora,
-      interno: payload.interno,
-    };
-
-    const isFirstPublicTechReply = payload.rol === "Tecnico" && !payload.interno && !ticket.fechaPrimeraRespuesta;
-    const action =
-      payload.interno
-        ? "Nota interna registrada"
-        : payload.rol === "Tecnico"
-          ? isFirstPublicTechReply
-            ? "Primera respuesta enviada"
-            : "Nueva respuesta del tecnico"
-          : "Nueva respuesta del cliente";
-    updated = {
-      ...ticket,
-      fechaPrimeraRespuesta: isFirstPublicTechReply ? createdAt : ticket.fechaPrimeraRespuesta,
-      fechaUltimaActualizacion: createdAt,
-      mensajes: [...ticket.mensajes, message],
-      historial: addHistory(ticket, payload.autor, action, createdAt),
-    };
-
-
-
-    return updated;
-  });
-
-  return delay(updated, 360);
-}
-
-export const addTicketComment = sendTicketMessage;
 
 interface BackendClient {
   id: number;
@@ -740,24 +595,31 @@ export async function updateClient(id: string | number, payload: ClientUpdatePay
 
 interface BackendSystem {
   id: number;
-  cliente_id: number;
-  cliente: string | null;
   nombre: string;
   descripcion: string | null;
   activo: boolean;
   fecha_creacion: string;
+  clientes: Array<{
+    asociacion_id: number;
+    cliente_id: number;
+    cliente: string;
+    activo: boolean;
+  }>;
 }
 
 function mapBackendSystem(system: BackendSystem): ManagedSystem {
   return {
     id: String(system.id),
-    clienteId: String(system.cliente_id),
     nombre: system.nombre,
-    cliente: system.cliente ?? `Cliente ID ${system.cliente_id}`,
     descripcion: system.descripcion,
     activo: system.activo,
     fechaCreacion: system.fecha_creacion,
-    modulos: [],
+    clientes: system.clientes.map((client) => ({
+      associationId: String(client.asociacion_id),
+      clientId: String(client.cliente_id),
+      client: client.cliente,
+      active: client.activo,
+    })),
     incidencias: 0,
     estado: system.activo ? "Activo" : "Inactivo",
   };
@@ -785,70 +647,46 @@ export async function updateSystem(id: string | number, payload: SystemUpdatePay
   return mapBackendSystem(response.data);
 }
 
-interface BackendModule {
+interface BackendClientSystemAssociation {
   id: number;
+  cliente_id: number;
+  cliente: string;
   sistema_id: number;
-  sistema: string | null;
-  nombre: string;
-  descripcion: string | null;
+  sistema: string;
   activo: boolean;
+  fecha_creacion: string;
 }
 
-function getModuleSortLabel(module: ManagedModule) {
-  return [module.cliente, module.sistema].filter(Boolean).join(" - ");
-}
-
-function mapBackendModule(module: BackendModule, system?: ManagedSystem): ManagedModule {
+function mapBackendClientSystemAssociation(item: BackendClientSystemAssociation): ClientSystemAssociation {
   return {
-    id: String(module.id),
-    sistemaId: String(module.sistema_id),
-    sistema: module.sistema ?? system?.nombre ?? `Sistema ID ${module.sistema_id}`,
-    clienteId: system?.clienteId,
-    cliente: system?.cliente ?? null,
-    nombre: module.nombre,
-    descripcion: module.descripcion,
-    activo: module.activo,
-    estado: module.activo ? "Activo" : "Inactivo",
+    id: String(item.id),
+    clientId: String(item.cliente_id),
+    client: item.cliente,
+    systemId: String(item.sistema_id),
+    system: item.sistema,
+    active: item.activo,
+    createdAt: item.fecha_creacion,
   };
 }
 
-export async function getModulesBySystem(systemId: string | number, system?: ManagedSystem): Promise<ManagedModule[]> {
-  const response = await apiClient.get<BackendModule[]>(`/api/sistemas/${systemId}/modulos`);
-  return response.data.map((module) => mapBackendModule(module, system));
+export async function getClientSystemAssociations(filters: { clientId?: string; systemId?: string } = {}): Promise<ClientSystemAssociation[]> {
+  const response = await apiClient.get<BackendClientSystemAssociation[]>("/api/cliente-sistemas", {
+    params: {
+      cliente_id: filters.clientId || undefined,
+      sistema_id: filters.systemId || undefined,
+    },
+  });
+  return response.data.map(mapBackendClientSystemAssociation);
 }
 
-export async function getModules(filters: ModuleListFilters = {}, systems?: ManagedSystem[]): Promise<ManagedModule[]> {
-  const availableSystems = systems ?? (await getSystems());
-  const selectedSystems = filters.sistemaId
-    ? availableSystems.filter((system) => system.id === filters.sistemaId)
-    : availableSystems;
-
-  if (selectedSystems.length === 0) return [];
-
-  const moduleGroups = await Promise.all(
-    selectedSystems.map((system) => getModulesBySystem(system.id, system)),
-  );
-  let modules = moduleGroups.flat();
-
-  if (typeof filters.activo === "boolean") {
-    modules = modules.filter((module) => module.activo === filters.activo);
-  }
-
-  return modules.sort((left, right) =>
-    getModuleSortLabel(left).localeCompare(getModuleSortLabel(right), "es") || left.nombre.localeCompare(right.nombre, "es"),
-  );
+export async function createClientSystemAssociation(payload: ClientSystemAssociationCreatePayload): Promise<ClientSystemAssociation> {
+  const response = await apiClient.post<BackendClientSystemAssociation>("/api/cliente-sistemas", payload);
+  return mapBackendClientSystemAssociation(response.data);
 }
 
-export async function createModule(systemId: string | number, payload: ModuleCreatePayload, systems: ManagedSystem[] = []): Promise<ManagedModule> {
-  const response = await apiClient.post<BackendModule>(`/api/sistemas/${systemId}/modulos`, payload);
-  const system = systems.find((item) => item.id === String(response.data.sistema_id));
-  return mapBackendModule(response.data, system);
-}
-
-export async function updateModule(id: string | number, payload: ModuleUpdatePayload, systems: ManagedSystem[] = []): Promise<ManagedModule> {
-  const response = await apiClient.put<BackendModule>(`/api/modulos/${id}`, payload);
-  const system = systems.find((item) => item.id === String(response.data.sistema_id));
-  return mapBackendModule(response.data, system);
+export async function updateClientSystemAssociation(id: string | number, active: boolean): Promise<ClientSystemAssociation> {
+  const response = await apiClient.patch<BackendClientSystemAssociation>(`/api/cliente-sistemas/${id}`, { activo: active });
+  return mapBackendClientSystemAssociation(response.data);
 }
 
 export async function getTechnicians(): Promise<User[]> {
@@ -872,6 +710,14 @@ interface MarkAllNotificationsResponse {
 }
 
 export const notificationsChangedEvent = "herlles-notifications-changed";
+export const ticketsChangedEvent = "herlles-tickets-changed";
+
+export function emitTicketsChanged() {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event(ticketsChangedEvent));
+    emitNotificationsChanged();
+  }
+}
 
 export function emitNotificationsChanged() {
   if (typeof window !== "undefined") {
@@ -916,6 +762,7 @@ const dashboardEndpointByRole: Record<UserRole, string> = {
   admin: "/api/dashboard/admin",
   tecnico: "/api/dashboard/tecnico",
   cliente: "/api/dashboard/cliente",
+  supervisor: "/api/dashboard/supervisor",
 };
 
 function metricItemsToRecord(items: DashboardMetricItem[] = [], formatLabels = true): Record<string, number> {
@@ -933,6 +780,7 @@ export async function getDashboardStats(role: UserRole): Promise<DashboardStats>
   return {
     total: data.totalTickets,
     totalTickets: data.totalTickets,
+    activos: data.activos ?? data.pendientes + data.asignados + data.enProceso,
     ticketsAsignados: data.ticketsAsignados ?? data.totalTickets,
     pendientes: data.pendientes,
     asignados: data.asignados,
@@ -940,6 +788,12 @@ export async function getDashboardStats(role: UserRole): Promise<DashboardStats>
     resueltos: data.resueltos,
     cerrados: data.cerrados,
     criticos: data.criticos,
+    altaOCritica: data.altaOCritica ?? data.criticos,
+    sinAsignar: data.sinAsignar ?? 0,
+    tecnicosConCarga: data.tecnicosConCarga ?? 0,
+    clientesActivos: data.clientesActivos ?? 0,
+    sistemasActivos: data.sistemasActivos ?? 0,
+    tecnicosActivos: data.tecnicosActivos ?? 0,
     byStatus: metricItemsToRecord(data.ticketsPorEstado),
     byCategory: metricItemsToRecord(data.ticketsPorCategoria),
     byPriority: metricItemsToRecord(data.ticketsPorPrioridad),
@@ -947,19 +801,92 @@ export async function getDashboardStats(role: UserRole): Promise<DashboardStats>
     bySystem: metricItemsToRecord(data.ticketsPorSistema),
     byTechnician: metricItemsToRecord(data.ticketsPorTecnico),
     byMonth: metricItemsToRecord(data.ticketsPorMes, false),
+    evolution: data.evolucion ?? [],
+    technicianLoad: data.cargaTecnicos ?? [],
     tiempoPromedioClasificacion: data.tiempoPromedioClasificacion,
     tiempoPromedioAsignacion: data.tiempoPromedioAsignacion,
-    tiempoPromedioPrimeraRespuesta: data.tiempoPromedioPrimeraRespuesta,
     tiempoPromedioResolucion: data.tiempoPromedioResolucion,
     clasificacionPromedio: formatDurationMinutes(data.tiempoPromedioClasificacion.promedioMinutos),
     asignacionPromedio: formatDurationMinutes(data.tiempoPromedioAsignacion.promedioMinutos),
-    primeraRespuestaPromedio: formatDurationMinutes(data.tiempoPromedioPrimeraRespuesta.promedioMinutos),
     resolucionPromedio: formatDurationMinutes(data.tiempoPromedioResolucion.promedioMinutos),
     ticketsRecientes: data.ticketsRecientes.map(mapBackendTicket),
     ticketsCriticos: data.ticketsCriticos.map(mapBackendTicket),
+    ticketsAtencion: (data.ticketsAtencion ?? []).map(mapBackendTicket),
     mlCategoriaAccuracyPreparado: data.mlCategoriaAccuracyPreparado,
   };
 }
+
+interface BackendOperationalReport {
+  resumen: {
+    ticketsCreados: number;
+    ticketsActivos: number;
+    ticketsResueltos: number;
+    ticketsCerrados: number;
+    tiempoPromedioResolucion: DashboardStats["tiempoPromedioResolucion"];
+  };
+  ticketsPorEstado: DashboardMetricItem[];
+  ticketsPorPrioridad: DashboardMetricItem[];
+  ticketsPorCategoria: DashboardMetricItem[];
+  ticketsPorSistema: DashboardMetricItem[];
+  ticketsPorCliente: DashboardMetricItem[];
+  ticketsPorTecnico: DashboardMetricItem[];
+  evolucion: Array<{ periodo: string; creados: number; resueltos: number }>;
+  items: BackendTicket[];
+  total: number;
+  page: number;
+  page_size: number;
+  pages: number;
+}
+
+export async function getOperationalReport(filters: ReportFilters = {}): Promise<OperationalReport> {
+  const response = await apiClient.get<BackendOperationalReport>("/api/reportes", {
+    params: {
+      date_from: filters.dateFrom || undefined,
+      date_to: filters.dateTo || undefined,
+      estado_id: filters.statusId || undefined,
+      prioridad_id: filters.priorityId || undefined,
+      categoria_id: filters.categoryId || undefined,
+      sistema_id: filters.systemId || undefined,
+      cliente_id: filters.clientId || undefined,
+      tecnico_id: filters.technicianId || undefined,
+      page: filters.page ?? 1,
+      page_size: filters.pageSize ?? 10,
+      sort_by: filters.sortBy ?? "fecha_creacion",
+      sort_direction: filters.sortDirection ?? "desc",
+    },
+  });
+  const data = response.data;
+  return {
+    summary: {
+      created: data.resumen.ticketsCreados,
+      active: data.resumen.ticketsActivos,
+      resolved: data.resumen.ticketsResueltos,
+      closed: data.resumen.ticketsCerrados,
+      averageResolution: data.resumen.tiempoPromedioResolucion,
+    },
+    byStatus: data.ticketsPorEstado,
+    byPriority: data.ticketsPorPrioridad,
+    byCategory: data.ticketsPorCategoria,
+    bySystem: data.ticketsPorSistema,
+    byClient: data.ticketsPorCliente,
+    byTechnician: data.ticketsPorTecnico,
+    evolution: data.evolucion.map((item) => ({ period: item.periodo, created: item.creados, resolved: item.resueltos })),
+    items: data.items.map(mapBackendTicket),
+    total: data.total,
+    page: data.page,
+    pageSize: data.page_size,
+    pages: data.pages,
+  };
+}
 export const statusOptions: TicketStatus[] = ["Pendiente", "Asignado", "En proceso", "Resuelto", "Cerrado"];
-export const priorityOptions: TicketPriority[] = ["Critica", "Alta", "Media", "Baja"];
-export const categoryOptions: TicketCategory[] = ["Error", "Consulta", "Requerimiento", "Configuracion"];
+export const priorityOptions: TicketPriority[] = ["Crítica", "Alta", "Media", "Baja"];
+export const categoryOptions: TicketCategory[] = [
+  "Error",
+  "Consulta",
+  "Requerimiento",
+  "Configuración",
+  "Mejora",
+  "Seguridad",
+  "Rendimiento",
+  "Documentación",
+];

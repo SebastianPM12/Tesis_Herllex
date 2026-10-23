@@ -1,6 +1,7 @@
 import { History, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { getApiErrorMessage, getTicketHistory } from "../../services/api";
+import { useTicketDataRefresh } from "../../hooks/useTicketDataRefresh";
 import type { TicketHistoryItem } from "../../types/ticket";
 import { formatDate } from "../../utils/formatters";
 import { Badge } from "../common/Badge";
@@ -10,6 +11,7 @@ import { Skeleton } from "../common/Skeleton";
 
 interface TicketHistoryPanelProps {
   ticketId: string;
+  refreshKey?: string;
 }
 
 function formatChange(item: TicketHistoryItem) {
@@ -17,7 +19,7 @@ function formatChange(item: TicketHistoryItem) {
   return `${item.valorAnterior ?? "Sin valor"} -> ${item.valorNuevo ?? "Sin valor"}`;
 }
 
-export function TicketHistoryPanel({ ticketId }: TicketHistoryPanelProps) {
+export function TicketHistoryPanel({ ticketId, refreshKey }: TicketHistoryPanelProps) {
   const [items, setItems] = useState<TicketHistoryItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -29,11 +31,12 @@ export function TicketHistoryPanel({ ticketId }: TicketHistoryPanelProps) {
       .then((history) => setItems(history))
       .catch((error) => setErrorMessage(getApiErrorMessage(error, "No se pudo cargar el historial.")))
       .finally(() => setLoading(false));
-  }, [ticketId]);
+  }, [refreshKey, ticketId]);
 
   useEffect(() => {
     loadHistory();
   }, [loadHistory]);
+  useTicketDataRefresh(loadHistory);
 
   return (
     <Card className="overflow-hidden">
