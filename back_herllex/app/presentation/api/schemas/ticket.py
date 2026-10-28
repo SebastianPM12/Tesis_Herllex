@@ -82,6 +82,35 @@ class TicketPriorityUpdate(BaseModel):
     prioridad_final_id: int
 
 
+class TicketMlReview(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    categoria_final_id: int = Field(gt=0)
+    prioridad_final_id: int = Field(gt=0)
+    tecnico_asignado_id: int = Field(gt=0)
+
+
+class TicketMlReviewRead(BaseModel):
+    id: int
+    ticket_id: int
+    supervisor_id: int
+    supervisor_nombre: str
+    resultado: str
+    categoria_anterior_id: int | None
+    categoria_anterior_nombre: str | None
+    categoria_final_id: int
+    categoria_final_nombre: str
+    prioridad_anterior_id: int | None
+    prioridad_anterior_nombre: str | None
+    prioridad_final_id: int
+    prioridad_final_nombre: str
+    tecnico_anterior_id: int | None
+    tecnico_anterior_nombre: str | None
+    tecnico_final_id: int
+    tecnico_final_nombre: str
+    fecha: datetime
+
+
 class TicketNoConformity(BaseModel):
     model_config = ConfigDict(extra="forbid")
     motivo: str = Field(min_length=1, max_length=5000)

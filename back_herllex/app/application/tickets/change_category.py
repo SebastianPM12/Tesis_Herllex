@@ -1,7 +1,8 @@
 from app.application.ports.ticket_uow import TicketUnitOfWork
-from app.application.tickets.commands import ChangeCategoryCommand
+from app.application.tickets.commands import ChangeCategoryCommand, ReviewMlDecisionCommand
 from app.application.tickets.common import required_ticket, run_transaction
-from app.domain.exceptions import DomainResourceNotFoundError
+from app.application.tickets.review_ml_decision import ReviewMlDecision
+from app.domain.exceptions import DomainResourceNotFoundError, DomainValidationError
 from app.domain.tickets.policies import ensure_can_supervise_ticket
 
 
@@ -17,6 +18,13 @@ class ChangeCategory:
             raise DomainResourceNotFoundError("Categoria no encontrada.")
         if ticket.final_category_id == command.category_id:
             return ticket.id
+        if self.uow.has_ml_prediction(ticket.id):
+            if ticket.final_priority_id is None or ticket.assigned_technician_id is None:
+                raise DomainValidationError("La decision ML actual esta incompleta.")
+            return ReviewMlDecision(self.uow, self.now).execute(ReviewMlDecisionCommand(
+                actor=command.actor, ticket_id=ticket.id, category_id=command.category_id,
+                priority_id=ticket.final_priority_id, technician_id=ticket.assigned_technician_id,
+            ))
         def changes() -> int:
             old_name, new_name = self.uow.change_category(ticket.id, command.category_id, self.now())
             self.uow.add_history(

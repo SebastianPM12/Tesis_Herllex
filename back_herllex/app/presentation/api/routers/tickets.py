@@ -20,6 +20,8 @@ from app.application.ports.ticket_uow import TicketUnitOfWork
 from app.application.tickets.assign_technician import AssignTechnician
 from app.application.tickets.change_category import ChangeCategory
 from app.application.tickets.change_priority import ChangePriority
+from app.application.tickets.review_ml_decision import ReviewMlDecision
+from app.application.tickets.list_ml_reviews import ListMlReviews
 from app.application.tickets.update_status import UpdateTicketStatus
 from app.application.tickets.customer_decision import CustomerDecision
 from app.application.tickets.exceptional_status import ExceptionalStatusChange
@@ -31,6 +33,7 @@ from app.application.tickets.commands import (
     ChangeStatusCommand,
     CreateTicketCommand,
     TicketActorCommand,
+    ReviewMlDecisionCommand,
 )
 from app.application.tickets.create_managed_ticket import CreateManagedTicket
 from app.domain.exceptions import DomainResourceNotFoundError
@@ -50,6 +53,8 @@ from app.presentation.api.schemas.ticket import (
     TicketPriorityUpdate,
     TicketStatusUpdate,
     TicketNoConformity,
+    TicketMlReview,
+    TicketMlReviewRead,
 )
 from app.presentation.api.schemas.ticket_history import TicketHistoryRead
 from app.presentation.api.schemas.ticket_attachment import TicketAttachmentRead
@@ -293,6 +298,48 @@ def update_ticket_priority_endpoint(
         )
     )
     return TicketService(db).get_ticket_detail(ticket_id, current_user)
+
+
+@router.post("/{ticket_id}/revision-ml", response_model=TicketDetail, summary="Revisar decisiones automaticas")
+def review_ticket_ml_decision(
+    ticket_id: int,
+    payload: TicketMlReview,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    uow: TicketUnitOfWork = Depends(get_ticket_uow),
+):
+    ReviewMlDecision(uow, utc_now).execute(
+        ReviewMlDecisionCommand(
+            actor=_actor(current_user),
+            ticket_id=ticket_id,
+            category_id=payload.categoria_final_id,
+            priority_id=payload.prioridad_final_id,
+            technician_id=payload.tecnico_asignado_id,
+        )
+    )
+    return TicketService(db).get_ticket_detail(ticket_id, current_user)
+
+
+@router.get("/{ticket_id}/revisiones-ml", response_model=list[TicketMlReviewRead], summary="Listar revisiones ML")
+def list_ticket_ml_reviews(
+    ticket_id: int,
+    current_user: User = Depends(get_current_user),
+    uow: TicketUnitOfWork = Depends(get_ticket_uow),
+):
+    reviews = ListMlReviews(uow).execute(TicketActorCommand(actor=_actor(current_user), ticket_id=ticket_id))
+    return [
+        TicketMlReviewRead(
+            id=row.id, ticket_id=row.ticket_id, supervisor_id=row.supervisor_id,
+            supervisor_nombre=row.supervisor_name, resultado=row.result.value,
+            categoria_anterior_id=row.category_before_id, categoria_anterior_nombre=row.category_before_name,
+            categoria_final_id=row.category_after_id, categoria_final_nombre=row.category_after_name,
+            prioridad_anterior_id=row.priority_before_id, prioridad_anterior_nombre=row.priority_before_name,
+            prioridad_final_id=row.priority_after_id, prioridad_final_nombre=row.priority_after_name,
+            tecnico_anterior_id=row.technician_before_id, tecnico_anterior_nombre=row.technician_before_name,
+            tecnico_final_id=row.technician_after_id, tecnico_final_nombre=row.technician_after_name,
+            fecha=row.reviewed_at,
+        ) for row in reviews
+    ]
 
 
 @router.get("/{ticket_id}/historial", response_model=list[TicketHistoryRead], summary="Listar historial de ticket")

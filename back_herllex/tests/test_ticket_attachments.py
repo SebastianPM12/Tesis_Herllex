@@ -112,6 +112,7 @@ def test_attachment_access_uses_ticket_ownership_and_assignment(client):
     other_client = create_other_client_user()
 
     assert client.get(f"/api/tickets/{ticket['id']}/adjuntos", headers=auth_headers(client, other_client)).status_code == 403
+    assert upload_png(client, ticket["id"], other_client).status_code == 403
     assert upload_png(client, ticket["id"], "tecnico@herlles.com").status_code == 403
 
     technician_id = get_id_by_email("tecnico@herlles.com")
@@ -121,12 +122,20 @@ def test_attachment_access_uses_ticket_ownership_and_assignment(client):
         json={"tecnico_asignado_id": technician_id},
     )
     assert assigned.status_code == 200
-    assert upload_png(client, ticket["id"], "tecnico@herlles.com", "tecnico.png").status_code == 201
+    assert upload_png(client, ticket["id"], "tecnico@herlles.com", "tecnico.png").status_code == 403
+    assert client.get(f"/api/tickets/{ticket['id']}/adjuntos", headers=auth_headers(client, "tecnico@herlles.com")).status_code == 200
+    assert client.get(
+        f"/api/tickets/{ticket['id']}/adjuntos/{attachment['id']}/download",
+        headers=auth_headers(client, "tecnico@herlles.com"),
+    ).status_code == 200
+    for correo in ("supervisor@herlles.com", "admin@herlles.com"):
+        assert upload_png(client, ticket["id"], correo).status_code == 403
     assert client.get(f"/api/tickets/{ticket['id']}/adjuntos", headers=auth_headers(client, "supervisor@herlles.com")).status_code == 200
     assert client.get(
         f"/api/tickets/{ticket['id']}/adjuntos/{attachment['id']}/download",
         headers=auth_headers(client, "admin@herlles.com"),
     ).status_code == 200
+    assert len(client.get(f"/api/tickets/{ticket['id']}/adjuntos", headers=auth_headers(client, "cliente@demo.com")).json()) == 1
 
 
 def test_attachment_rejects_format_mime_size_and_path_traversal(client):

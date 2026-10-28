@@ -115,7 +115,7 @@ export function NotificationsDropdown() {
       ) : null}
 
       {open ? (
-        <div className="absolute right-0 top-11 z-40 w-[calc(100vw-2rem)] max-w-sm rounded-lg border border-slate-200 bg-white shadow-xl">
+        <div className="fixed inset-x-4 top-16 z-40 max-h-[calc(100dvh-5rem)] overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-11 sm:w-[calc(100vw-2rem)] sm:max-w-sm">
           <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-3">
             <div>
               <p className="text-sm font-semibold text-slate-950">Notificaciones</p>

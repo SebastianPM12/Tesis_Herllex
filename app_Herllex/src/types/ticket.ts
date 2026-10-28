@@ -24,11 +24,33 @@ export interface TicketHistoryItem {
   ticketId: string;
   usuarioId: string | null;
   usuario: string | null;
+  tipoEventoCodigo: string;
   tipoEvento: string;
   descripcion: string;
   valorAnterior: string | null;
   valorNuevo: string | null;
   fecha: string;
+}
+
+export interface TicketMlReviewItem {
+  id: string;
+  ticketId: string;
+  supervisorId: string;
+  supervisorName: string;
+  result: "VALIDADO" | "CORREGIDO";
+  categoryBeforeId: string | null;
+  categoryBeforeName: string | null;
+  categoryAfterId: string;
+  categoryAfterName: string;
+  priorityBeforeId: string | null;
+  priorityBeforeName: string | null;
+  priorityAfterId: string;
+  priorityAfterName: string;
+  technicianBeforeId: string | null;
+  technicianBeforeName: string | null;
+  technicianAfterId: string;
+  technicianAfterName: string;
+  reviewedAt: string;
 }
 
 export interface TicketAttachment {

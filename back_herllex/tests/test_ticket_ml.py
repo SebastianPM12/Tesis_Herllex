@@ -10,6 +10,7 @@ from app.infrastructure.database.models.system import System
 from app.infrastructure.database.models.ticket import Ticket
 from app.infrastructure.database.models.ticket_history import TicketHistory
 from app.infrastructure.database.models.ticket_ml_prediction import TicketMlPrediction
+from app.infrastructure.database.models.ticket_ml_review import TicketMlReview
 from app.infrastructure.database.models.ticket_status import TicketStatus
 from app.infrastructure.database.models.notification import Notification
 from app.infrastructure.database.models.user import User
@@ -140,6 +141,12 @@ def test_auto_creation_persists_prediction_and_supervisor_can_correct_final_valu
     assert final["categoria_predicha"] == "ERROR" and final["categoria_final"] == "CONSULTA"
     assert final["prioridad_sugerida"] == "MEDIA" and final["prioridad_final"] == "ALTA"
     assert final["tecnico_sugerido_id"] == ids[LABELS[0]] and final["tecnico_asignado_id"] == ids[LABELS[2]]
+    audit = client.get(f"/api/tickets/{ticket['id']}/revisiones-ml", headers=supervisor)
+    assert audit.status_code == 200
+    assert [row["resultado"] for row in audit.json()] == ["CORREGIDO", "CORREGIDO", "CORREGIDO"]
+    assert [row["categoria_final_nombre"] for row in audit.json()] == ["CONSULTA", "CONSULTA", "CONSULTA"]
+    assert [row["prioridad_final_nombre"] for row in audit.json()] == ["MEDIA", "ALTA", "ALTA"]
+    assert [row["tecnico_final_id"] for row in audit.json()] == [ids[LABELS[0]], ids[LABELS[0]], ids[LABELS[2]]]
     db = TestingSessionLocal()
     try:
         prediction_after_corrections = db.scalar(select(TicketMlPrediction).where(TicketMlPrediction.ticket_id == ticket["id"]))
@@ -148,6 +155,266 @@ def test_auto_creation_persists_prediction_and_supervisor_can_correct_final_valu
         assert [item["etiqueta"] for item in prediction_after_corrections.margenes["tecnicos"]] == list(LABELS)
         event_types = set(db.scalars(select(TicketHistory.tipo_evento).where(TicketHistory.ticket_id == ticket["id"])).all())
         assert {"PREDICCION_ML", "CLASIFICACION_VALIDADA", "CAMBIO_PRIORIDAD", "ASIGNACION_TECNICO"} <= event_types
+    finally:
+        db.close()
+
+
+def test_supervisor_can_confirm_ml_values_without_changing_prediction_or_operational_flow(client):
+    ids = _seed_model_technicians()
+    _enable_auto()
+    ticket = _create(client).json()
+    payload = {
+        "categoria_final_id": ticket["categoria_final_id"],
+        "prioridad_final_id": ticket["prioridad_final_id"],
+        "tecnico_asignado_id": ids[LABELS[0]],
+    }
+    for email in ("admin@herlles.com", "tecnico@herlles.com", "cliente@demo.com"):
+        response = client.post(f"/api/tickets/{ticket['id']}/revision-ml", headers=auth_headers(client, email), json=payload)
+        assert response.status_code == 403
+        assert client.get(f"/api/tickets/{ticket['id']}/revisiones-ml", headers=auth_headers(client, email)).status_code == 403
+
+    supervisor = auth_headers(client, "supervisor@herlles.com")
+    confirmed = client.post(f"/api/tickets/{ticket['id']}/revision-ml", headers=supervisor, json=payload)
+    assert confirmed.status_code == 200, confirmed.text
+    assert confirmed.json()["categoria_predicha_id"] == ticket["categoria_predicha_id"]
+    assert confirmed.json()["tecnico_sugerido_id"] == ticket["tecnico_sugerido_id"]
+    reviews = [event for event in confirmed.json()["historial"] if event["tipo_evento"].startswith("REVISION_ML_")]
+    assert len(reviews) == 1
+    assert reviews[0]["tipo_evento"] == "REVISION_ML_VALIDADA"
+    assert reviews[0]["usuario_id"] is not None and reviews[0]["fecha"]
+    listed = client.get(f"/api/tickets/{ticket['id']}/revisiones-ml", headers=supervisor)
+    assert listed.status_code == 200
+    assert len(listed.json()) == 1
+    review = listed.json()[0]
+    assert review["resultado"] == "VALIDADO"
+    assert review["supervisor_nombre"] == "Sofia Supervisora"
+    assert review["categoria_final_id"] == ticket["categoria_final_id"]
+    assert review["prioridad_final_id"] == ticket["prioridad_final_id"]
+    assert review["tecnico_final_id"] == ids[LABELS[0]]
+    assert review["fecha"]
+
+    malformed = client.post(f"/api/tickets/{ticket['id']}/revision-ml", headers=supervisor, json={"rol_id": 1})
+    assert malformed.status_code == 422
+
+    db = TestingSessionLocal()
+    try:
+        db.get(User, ids[LABELS[1]]).activo = False
+        db.commit()
+    finally:
+        db.close()
+    inactive = client.post(f"/api/tickets/{ticket['id']}/revision-ml", headers=supervisor, json={**payload, "tecnico_asignado_id": ids[LABELS[1]]})
+    assert inactive.status_code == 422
+    assert client.get(f"/api/tickets/{ticket['id']}", headers=supervisor).json()["tecnico_asignado_id"] == ids[LABELS[0]]
+
+
+def test_ml_review_keeps_immutable_snapshots_across_validation_and_multiple_corrections(client):
+    ids = _seed_model_technicians()
+    _enable_auto()
+    ticket = _create(client).json()
+    db = TestingSessionLocal()
+    try:
+        category_id = db.scalar(select(Category.id).where(Category.nombre == "CONFIGURACION"))
+        priority_id = db.scalar(select(Priority.id).where(Priority.nombre == "ALTA"))
+        original_prediction = db.scalar(select(TicketMlPrediction).where(TicketMlPrediction.ticket_id == ticket["id"]))
+        original_metadata = dict(original_prediction.margenes)
+        original_version = original_prediction.modelo_version
+    finally:
+        db.close()
+
+    supervisor = auth_headers(client, "supervisor@herlles.com")
+    base = {
+        "categoria_final_id": ticket["categoria_final_id"],
+        "prioridad_final_id": ticket["prioridad_final_id"],
+        "tecnico_asignado_id": ids[LABELS[0]],
+    }
+    first = client.post(f"/api/tickets/{ticket['id']}/revision-ml", headers=supervisor, json=base)
+    assert first.status_code == 200, first.text
+    second = client.post(f"/api/tickets/{ticket['id']}/revision-ml", headers=supervisor, json={**base, "categoria_final_id": category_id, "prioridad_final_id": priority_id})
+    assert second.status_code == 200, second.text
+    third = client.post(f"/api/tickets/{ticket['id']}/revision-ml", headers=supervisor, json={**base, "categoria_final_id": category_id, "prioridad_final_id": priority_id, "tecnico_asignado_id": ids[LABELS[2]]})
+    assert third.status_code == 200, third.text
+    assert third.json()["categoria_predicha_id"] == ticket["categoria_predicha_id"]
+    assert third.json()["prioridad_sugerida_id"] == ticket["prioridad_sugerida_id"]
+    assert third.json()["tecnico_sugerido_id"] == ids[LABELS[0]]
+    assert third.json()["tecnico_asignado_id"] == ids[LABELS[2]]
+
+    response = client.get(f"/api/tickets/{ticket['id']}/revisiones-ml", headers=supervisor)
+    assert response.status_code == 200
+    rows = response.json()
+    assert [row["resultado"] for row in rows] == ["VALIDADO", "CORREGIDO", "CORREGIDO"]
+    assert [(row["categoria_anterior_id"], row["categoria_final_id"]) for row in rows] == [
+        (ticket["categoria_final_id"], ticket["categoria_final_id"]),
+        (ticket["categoria_final_id"], category_id),
+        (category_id, category_id),
+    ]
+    assert [(row["tecnico_anterior_id"], row["tecnico_final_id"]) for row in rows] == [
+        (ids[LABELS[0]], ids[LABELS[0]]),
+        (ids[LABELS[0]], ids[LABELS[0]]),
+        (ids[LABELS[0]], ids[LABELS[2]]),
+    ]
+    assert rows[0]["categoria_final_nombre"] == "ERROR"
+    assert rows[1]["categoria_final_nombre"] == "CONFIGURACION"
+    assert rows[2]["tecnico_anterior_nombre"] == LABELS[0]
+    assert rows[2]["tecnico_final_nombre"] == LABELS[2]
+    assert all(row["supervisor_nombre"] == "Sofia Supervisora" and row["fecha"] for row in rows)
+    history = third.json()["historial"]
+    assert sum(item["tipo_evento"] == "REVISION_ML_VALIDADA" for item in history) == 1
+    assert sum(item["tipo_evento"] == "REVISION_ML_CORREGIDA" for item in history) == 2
+    assert any(item["tipo_evento"] == "ASIGNACION_TECNICO" for item in history)
+
+    db = TestingSessionLocal()
+    try:
+        prediction = db.scalar(select(TicketMlPrediction).where(TicketMlPrediction.ticket_id == ticket["id"]))
+        assert prediction.modelo_version == original_version
+        assert prediction.margenes == original_metadata
+        assert db.scalar(select(func.count(TicketMlReview.id)).where(TicketMlReview.ticket_id == ticket["id"])) == 3
+    finally:
+        db.close()
+
+
+
+def test_ml_review_rejects_ticket_without_prediction(client):
+    ticket = _create(client).json()
+    assert ticket["categoria_predicha_id"] is None
+    response = client.post(
+        f"/api/tickets/{ticket['id']}/revision-ml",
+        headers=auth_headers(client, "supervisor@herlles.com"),
+        json={"categoria_final_id": 1, "prioridad_final_id": 1, "tecnico_asignado_id": 1},
+    )
+    assert response.status_code == 422
+    assert "prediccion ML" in response.json()["detail"]
+
+def test_supervisor_ml_review_corrects_all_values_atomically_and_keeps_original_prediction(client, monkeypatch):
+    from app.infrastructure.tickets.sqlalchemy_uow import SqlAlchemyTicketUnitOfWork
+
+    ids = _seed_model_technicians()
+    _enable_auto()
+    ticket = _create(client).json()
+    db = TestingSessionLocal()
+    try:
+        category_id = db.scalar(select(Category.id).where(Category.nombre == "CONFIGURACION"))
+        priority_id = db.scalar(select(Priority.id).where(Priority.nombre == "ALTA"))
+    finally:
+        db.close()
+    payload = {
+        "categoria_final_id": category_id,
+        "prioridad_final_id": priority_id,
+        "tecnico_asignado_id": ids[LABELS[2]],
+    }
+    supervisor = auth_headers(client, "supervisor@herlles.com")
+    corrected = client.post(f"/api/tickets/{ticket['id']}/revision-ml", headers=supervisor, json=payload)
+    assert corrected.status_code == 200, corrected.text
+    final = corrected.json()
+    assert final["categoria_final"] == "CONFIGURACION" and final["categoria_predicha"] == "ERROR"
+    assert final["prioridad_final"] == "ALTA" and final["prioridad_sugerida"] == "MEDIA"
+    assert final["tecnico_asignado_id"] == ids[LABELS[2]] and final["tecnico_sugerido_id"] == ids[LABELS[0]]
+    assert final["estado"] == "ASIGNADO"
+    assert sum(item["tipo_evento"] == "REVISION_ML_CORREGIDA" for item in final["historial"]) == 1
+
+    db = TestingSessionLocal()
+    try:
+        original = db.scalar(select(TicketMlPrediction).where(TicketMlPrediction.ticket_id == ticket["id"]))
+        assert original.margenes["asignacion_inicial"]["tecnico_id"] == ids[LABELS[0]]
+    finally:
+        db.close()
+
+    second = _create(client).json()
+    db = TestingSessionLocal()
+    try:
+        initial_history_count = db.scalar(select(func.count(TicketHistory.id)).where(TicketHistory.ticket_id == second["id"]))
+    finally:
+        db.close()
+    old_add_history = SqlAlchemyTicketUnitOfWork.add_history
+
+    def fail_review_history(self, ticket_id, actor_id, event, description, *args):
+        if event == "REVISION_ML_CORREGIDA":
+            raise RuntimeError("audit unavailable")
+        return old_add_history(self, ticket_id, actor_id, event, description, *args)
+
+    monkeypatch.setattr(SqlAlchemyTicketUnitOfWork, "add_history", fail_review_history)
+    try:
+        client.post(f"/api/tickets/{second['id']}/revision-ml", headers=supervisor, json=payload)
+    except RuntimeError as exc:
+        assert str(exc) == "audit unavailable"
+    else:
+        raise AssertionError("The audit failure did not propagate")
+    db = TestingSessionLocal()
+    try:
+        stored = db.get(Ticket, second["id"])
+        assert stored.categoria_final_id == second["categoria_final_id"]
+        assert stored.prioridad_final_id == second["prioridad_final_id"]
+        assert stored.tecnico_asignado_id == second["tecnico_asignado_id"]
+        assert db.scalar(select(func.count(TicketHistory.id)).where(TicketHistory.ticket_id == second["id"])) == initial_history_count
+        assert db.scalar(select(func.count(TicketMlReview.id)).where(TicketMlReview.ticket_id == second["id"])) == 0
+    finally:
+        db.close()
+
+
+def test_failed_ml_review_snapshot_rolls_back_ticket_and_history(client, monkeypatch):
+    from app.infrastructure.tickets.sqlalchemy_uow import SqlAlchemyTicketUnitOfWork
+
+    ids = _seed_model_technicians()
+    _enable_auto()
+    ticket = _create(client).json()
+    db = TestingSessionLocal()
+    try:
+        category_id = db.scalar(select(Category.id).where(Category.nombre == "CONFIGURACION"))
+        original_history_count = db.scalar(select(func.count(TicketHistory.id)).where(TicketHistory.ticket_id == ticket["id"]))
+        original_notification_count = db.scalar(select(func.count(Notification.id)).where(Notification.ticket_id == ticket["id"]))
+    finally:
+        db.close()
+
+    def fail_snapshot(*args, **kwargs):
+        raise RuntimeError("review snapshot unavailable")
+
+    monkeypatch.setattr(SqlAlchemyTicketUnitOfWork, "add_ml_review", fail_snapshot)
+    try:
+        client.post(
+            f"/api/tickets/{ticket['id']}/revision-ml",
+            headers=auth_headers(client, "supervisor@herlles.com"),
+            json={"categoria_final_id": category_id, "prioridad_final_id": ticket["prioridad_final_id"], "tecnico_asignado_id": ids[LABELS[2]]},
+        )
+    except RuntimeError as exc:
+        assert str(exc) == "review snapshot unavailable"
+    else:
+        raise AssertionError("The snapshot failure did not propagate")
+
+    db = TestingSessionLocal()
+    try:
+        stored = db.get(Ticket, ticket["id"])
+        assert stored.categoria_final_id == ticket["categoria_final_id"]
+        assert stored.prioridad_final_id == ticket["prioridad_final_id"]
+        assert stored.tecnico_asignado_id == ticket["tecnico_asignado_id"]
+        assert db.scalar(select(func.count(TicketMlReview.id)).where(TicketMlReview.ticket_id == ticket["id"])) == 0
+        assert db.scalar(select(func.count(TicketHistory.id)).where(TicketHistory.ticket_id == ticket["id"])) == original_history_count
+        assert db.scalar(select(func.count(Notification.id)).where(Notification.ticket_id == ticket["id"])) == original_notification_count
+    finally:
+        db.close()
+
+
+def test_technician_can_start_assigned_ticket_before_any_ml_review(client):
+    _seed_model_technicians()
+    _enable_auto()
+    ticket = _create(client).json()
+    db = TestingSessionLocal()
+    try:
+        technician = db.scalar(select(User).where(User.correo == "tecnico@herlles.com"))
+        db.get(Ticket, ticket["id"]).tecnico_asignado_id = technician.id
+        in_progress = db.scalar(select(TicketStatus).where(TicketStatus.nombre == "EN_PROCESO"))
+        in_progress_id = in_progress.id
+        db.commit()
+    finally:
+        db.close()
+    response = client.patch(
+        f"/api/tickets/{ticket['id']}/estado",
+        headers=auth_headers(client, "tecnico@herlles.com"),
+        json={"estado_id": in_progress_id},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["estado"] == "EN_PROCESO"
+    db = TestingSessionLocal()
+    try:
+        assert db.scalar(select(func.count(TicketMlReview.id)).where(TicketMlReview.ticket_id == ticket["id"])) == 0
     finally:
         db.close()
 

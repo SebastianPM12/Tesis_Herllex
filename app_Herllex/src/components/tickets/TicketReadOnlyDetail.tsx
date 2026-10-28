@@ -1,6 +1,8 @@
 import type { TicketDetail } from "../../types/ticket";
+import { ScanSearch } from "lucide-react";
 import { formatDate } from "../../utils/formatters";
 import { Badge } from "../common/Badge";
+import { Button } from "../common/Button";
 import { Card, CardBody, CardHeader } from "../common/Card";
 import { TicketAttachmentsPanel } from "./TicketAttachmentsPanel";
 
@@ -34,7 +36,7 @@ const toneByKind: Record<CatalogKind, Record<string, BadgeTone>> = {
 };
 
 function normalizeCatalogKey(value: string) {
-  return value.trim().toLowerCase().replace(/\s+/g, "_");
+  return value.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, "_");
 }
 
 function catalogTone(kind: CatalogKind, value: string | null): BadgeTone {
@@ -46,17 +48,11 @@ function displayValue(value: string | null | undefined, fallback = "Sin registra
   return value?.trim() || fallback;
 }
 
-function formatConfidence(value: number | null) {
-  if (value === null) return "Sin registrar";
-  const percent = value <= 1 ? value * 100 : value;
-  return `${Math.round(percent)}%`;
-}
-
 function Detail({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-md border border-slate-100 bg-slate-50 px-4 py-3">
       <p className="text-xs font-semibold uppercase text-slate-500">{label}</p>
-      <p className="mt-1 text-sm font-semibold text-slate-900">{value}</p>
+      <p className="mt-1 break-words text-sm font-semibold text-slate-900">{value}</p>
     </div>
   );
 }
@@ -90,12 +86,14 @@ export function TicketReadOnlyDetail({
   showInternalDetails = true,
   showSolution = true,
   actionPanel,
+  onReviewMl,
 }: {
   ticket: TicketDetail;
   showClient?: boolean;
   showInternalDetails?: boolean;
   showSolution?: boolean;
   actionPanel?: React.ReactNode;
+  onReviewMl?: () => void;
 }) {
   const hasSidePanel = Boolean(actionPanel || showInternalDetails || showSolution);
 
@@ -110,20 +108,41 @@ export function TicketReadOnlyDetail({
               {showClient ? <Detail label="Cliente" value={ticket.cliente} /> : null}
               <Detail label="Solicitante" value={ticket.usuarioCreador} />
               <Detail label="Sistema" value={ticket.sistema} />
-              {showInternalDetails ? <Detail label="Tecnico" value={displayValue(ticket.tecnico, "No asignado")} /> : null}
-              <CatalogDetail label="Estado" value={ticket.estado} fallback="Pendiente" kind="status" />
+              <div className={actionPanel ? "xl:hidden" : undefined}>
+                <CatalogDetail label="Estado" value={ticket.estado} fallback="Pendiente" kind="status" />
+              </div>
               <Detail label="Creacion" value={formatDate(ticket.fechaCreacion)} />
             </div>
             <div className="rounded-md border border-slate-100 bg-slate-50 px-4 py-3">
               <p className="text-xs font-semibold uppercase text-slate-500">Titulo</p>
-              <p className="mt-1 text-base font-semibold text-slate-950">{ticket.titulo}</p>
+              <p className="mt-1 break-words text-base font-semibold text-slate-950">{ticket.titulo}</p>
             </div>
             <div className="rounded-md border border-slate-100 bg-white px-4 py-3">
               <p className="text-xs font-semibold uppercase text-slate-500">Descripcion</p>
-              <p className="mt-2 whitespace-pre-line text-sm leading-6 text-slate-700">{ticket.descripcion}</p>
+              <p className="mt-2 whitespace-pre-line break-words text-sm leading-6 text-slate-700">{ticket.descripcion}</p>
             </div>
           </CardBody>
         </Card>
+
+        {showInternalDetails ? (
+          <Card>
+            <CardHeader title="Decision actual" description="Valores finales aplicados al ticket." />
+            <CardBody className="space-y-4">
+              <div className="grid gap-3 sm:grid-cols-3">
+                <CatalogDetail label="Categoria" value={ticket.categoriaFinal} fallback="Pendiente" kind="category" />
+                <CatalogDetail label="Prioridad" value={ticket.prioridadFinal} fallback="Sin definir" kind="priority" />
+                <Detail label="Tecnico asignado" value={displayValue(ticket.tecnico, "No asignado")} />
+              </div>
+              {onReviewMl ? (
+                <div className="flex justify-end border-t border-slate-100 pt-4">
+                  <Button type="button" variant="secondary" icon={<ScanSearch className="h-4 w-4" />} onClick={onReviewMl}>
+                    Revisar decision ML
+                  </Button>
+                </div>
+              ) : null}
+            </CardBody>
+          </Card>
+        ) : null}
 
         <Card>
           <CardHeader title="Fechas" description="Registro de atencion disponible." />
@@ -144,20 +163,6 @@ export function TicketReadOnlyDetail({
       {hasSidePanel ? (
         <div className="space-y-6">
           {actionPanel}
-
-          {showInternalDetails ? (
-            <Card>
-              <CardHeader title="Clasificacion" description="Categoria, prioridad y area." />
-              <CardBody className="space-y-3">
-                <CatalogDetail label="Categoria final" value={ticket.categoriaFinal} fallback="Pendiente" kind="category" />
-                <CatalogDetail label="Categoria sugerida" value={ticket.categoriaPredicha} fallback="Sin sugerencia" kind="category" />
-                <CatalogDetail label="Prioridad final" value={ticket.prioridadFinal} fallback="Sin definir" kind="priority" />
-                <CatalogDetail label="Prioridad sugerida" value={ticket.prioridadSugerida} fallback="Sin sugerencia" kind="priority" />
-                <Detail label="Area sugerida" value={displayValue(ticket.areaSugerida)} />
-                <Detail label="Confianza" value={formatConfidence(ticket.confianzaClasificacion)} />
-              </CardBody>
-            </Card>
-          ) : null}
 
           {showSolution ? (
             <Card>

@@ -1,5 +1,6 @@
 import { Download, FileText, Paperclip, Upload } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { useAuth } from "../../context/AuthContext";
 import {
   downloadTicketAttachment,
   getApiErrorMessage,
@@ -16,6 +17,8 @@ import { AttachmentPicker, formatBytes } from "./AttachmentPicker";
 
 export function TicketAttachmentsPanel({ ticketId }: { ticketId: string }) {
   const { notify } = useToast();
+  const { user } = useAuth();
+  const canUpload = user?.rol === "cliente";
   const [attachments, setAttachments] = useState<TicketAttachment[]>([]);
   const [files, setFiles] = useState<File[]>([]);
   const [loading, setLoading] = useState(true);
@@ -35,7 +38,7 @@ export function TicketAttachmentsPanel({ ticketId }: { ticketId: string }) {
   useEffect(() => load(), [load]);
 
   const upload = async () => {
-    if (files.length === 0) return;
+    if (!canUpload || files.length === 0) return;
     try {
       setUploading(true);
       const created = await uploadTicketAttachments(ticketId, files);
@@ -70,9 +73,9 @@ export function TicketAttachmentsPanel({ ticketId }: { ticketId: string }) {
     <Card>
       <CardHeader title="Evidencias" description="Archivos vinculados a esta incidencia." />
       <CardBody className="space-y-4">
-        <AttachmentPicker files={files} onChange={setFiles} onError={setPickerError} disabled={uploading} />
-        {pickerError ? <p className="text-sm font-medium text-rose-600">{pickerError}</p> : null}
-        {files.length > 0 ? (
+        {canUpload ? <AttachmentPicker files={files} onChange={setFiles} onError={setPickerError} disabled={uploading} /> : null}
+        {canUpload && pickerError ? <p className="text-sm font-medium text-rose-600">{pickerError}</p> : null}
+        {canUpload && files.length > 0 ? (
           <div className="flex justify-end">
             <Button type="button" icon={<Upload className="h-4 w-4" />} loading={uploading} onClick={upload}>
               Adjuntar archivos

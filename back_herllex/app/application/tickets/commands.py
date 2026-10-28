@@ -41,6 +41,13 @@ class ChangePriorityCommand(TicketActorCommand):
 
 
 @dataclass(frozen=True, slots=True)
+class ReviewMlDecisionCommand(TicketActorCommand):
+    category_id: int
+    priority_id: int
+    technician_id: int
+
+
+@dataclass(frozen=True, slots=True)
 class ResolveTicketCommand(TicketActorCommand):
     solution: str
 

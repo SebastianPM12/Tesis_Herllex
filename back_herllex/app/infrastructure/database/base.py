@@ -8,6 +8,7 @@ from app.infrastructure.database.models.role import Role
 from app.infrastructure.database.models.system import System
 from app.infrastructure.database.models.ticket import Ticket
 from app.infrastructure.database.models.ticket_ml_prediction import TicketMlPrediction
+from app.infrastructure.database.models.ticket_ml_review import TicketMlReview
 from app.infrastructure.database.models.ticket_decision import TicketDecision
 from app.infrastructure.database.models.ticket_attachment import TicketAttachment
 from app.infrastructure.database.models.ticket_history import TicketHistory
@@ -25,6 +26,7 @@ __all__ = [
     "System",
     "Ticket",
     "TicketMlPrediction",
+    "TicketMlReview",
     "TicketDecision",
     "TicketAttachment",
     "TicketHistory",

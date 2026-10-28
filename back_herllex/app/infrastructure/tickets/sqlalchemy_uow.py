@@ -4,17 +4,20 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.infrastructure.time import utc_now
-from app.domain.tickets.entities import TicketSnapshot
-from app.domain.tickets.enums import TicketStatusName
+from app.domain.tickets.entities import MlReviewSnapshot, TicketDecisionSnapshot, TicketSnapshot
+from app.domain.tickets.enums import MlReviewResult, TicketStatusName
 from app.domain.users.roles import RoleName
 from app.infrastructure.database.models.notification import Notification
 from app.infrastructure.database.models.client import Client
 from app.infrastructure.database.models.ticket import Ticket
 from app.infrastructure.database.models.ticket_decision import TicketDecision
+from app.infrastructure.database.models.ticket_ml_prediction import TicketMlPrediction
+from app.infrastructure.database.models.ticket_ml_review import TicketMlReview
+from app.infrastructure.database.models.category import Category
+from app.infrastructure.database.models.priority import Priority
 from app.infrastructure.database.models.ticket_status import TicketStatus
 from app.infrastructure.database.models.user import User
 from app.infrastructure.database.models.role import Role
-from app.domain.tickets.entities import TicketDecisionSnapshot
 from app.infrastructure.database.models.ticket_history import TicketHistory
 from app.infrastructure.database.repositories.catalog_repository import CatalogRepository
 from app.infrastructure.database.repositories.client_system_repository import ClientSystemRepository
@@ -71,6 +74,56 @@ class SqlAlchemyTicketUnitOfWork:
             .order_by(TicketDecision.fecha.desc(), TicketDecision.id.desc()).limit(1)
         )
         return TicketDecisionSnapshot(row.usuario_id, row.decision, row.motivo, row.fecha) if row else None
+
+    def has_ml_prediction(self, ticket_id: int) -> bool:
+        return self.db.scalar(select(TicketMlPrediction.id).where(TicketMlPrediction.ticket_id == ticket_id)) is not None
+
+    def list_ml_reviews(self, ticket_id: int) -> list[MlReviewSnapshot]:
+        rows = self.db.scalars(
+            select(TicketMlReview).where(TicketMlReview.ticket_id == ticket_id)
+            .order_by(TicketMlReview.fecha.asc(), TicketMlReview.id.asc())
+        ).all()
+        return [
+            MlReviewSnapshot(
+                id=row.id, ticket_id=row.ticket_id, supervisor_id=row.supervisor_id,
+                supervisor_name=row.supervisor_nombre, result=MlReviewResult(row.resultado),
+                category_before_id=row.categoria_anterior_id, category_before_name=row.categoria_anterior_nombre,
+                category_after_id=row.categoria_final_id, category_after_name=row.categoria_final_nombre,
+                priority_before_id=row.prioridad_anterior_id, priority_before_name=row.prioridad_anterior_nombre,
+                priority_after_id=row.prioridad_final_id, priority_after_name=row.prioridad_final_nombre,
+                technician_before_id=row.tecnico_anterior_id, technician_before_name=row.tecnico_anterior_nombre,
+                technician_after_id=row.tecnico_final_id, technician_after_name=row.tecnico_final_nombre,
+                reviewed_at=row.fecha,
+            ) for row in rows
+        ]
+
+    def add_ml_review(
+        self, *, ticket_id: int, supervisor_id: int, result: MlReviewResult,
+        category_before_id: int | None, category_after_id: int,
+        priority_before_id: int | None, priority_after_id: int,
+        technician_before_id: int | None, technician_after_id: int,
+        reviewed_at: datetime,
+    ) -> None:
+        def name(model, row_id: int | None) -> str | None:
+            if row_id is None:
+                return None
+            row = self.db.get(model, row_id)
+            if row is None:
+                raise RuntimeError("No se pudo guardar el snapshot de la revision ML.")
+            return f"{row.nombres} {row.apellidos}".strip() if model is User else row.nombre
+
+        self.db.add(TicketMlReview(
+            ticket_id=ticket_id, supervisor_id=supervisor_id,
+            supervisor_nombre=name(User, supervisor_id), resultado=result.value,
+            categoria_anterior_id=category_before_id, categoria_anterior_nombre=name(Category, category_before_id),
+            categoria_final_id=category_after_id, categoria_final_nombre=name(Category, category_after_id),
+            prioridad_anterior_id=priority_before_id, prioridad_anterior_nombre=name(Priority, priority_before_id),
+            prioridad_final_id=priority_after_id, prioridad_final_nombre=name(Priority, priority_after_id),
+            tecnico_anterior_id=technician_before_id, tecnico_anterior_nombre=name(User, technician_before_id),
+            tecnico_final_id=technician_after_id, tecnico_final_nombre=name(User, technician_after_id),
+            fecha=reviewed_at,
+        ))
+        self.db.flush()
 
     def add_decision(self, ticket_id: int, user_id: int | None, decision: str, reason: str | None, decided_at: datetime) -> None:
         self.db.add(TicketDecision(ticket_id=ticket_id, usuario_id=user_id, decision=decision, motivo=reason, fecha=decided_at))

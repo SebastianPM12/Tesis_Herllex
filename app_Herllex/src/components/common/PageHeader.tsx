@@ -82,12 +82,12 @@ export function PageHeader({ title, description, action }: PageHeaderProps) {
 
           <div className="min-w-0 flex-1">
             <div className={cn("mb-3 h-1 w-12 rounded-full", classes.rail)} />
-            <h1 className="text-[26px] font-semibold leading-tight text-slate-950">{title}</h1>
+            <h1 className="break-words text-[26px] font-semibold leading-tight text-slate-950">{title}</h1>
             {description ? <p className={cn("mt-3 max-w-4xl border-l-2 pl-3 text-sm leading-6 text-slate-600", classes.description)}>{description}</p> : null}
           </div>
         </div>
 
-        {action ? <div className="flex shrink-0 items-center gap-2 lg:pb-0.5">{action}</div> : null}
+        {action ? <div className="flex min-w-0 flex-wrap items-center gap-2 lg:shrink-0 lg:pb-0.5">{action}</div> : null}
       </div>
     </section>
   );

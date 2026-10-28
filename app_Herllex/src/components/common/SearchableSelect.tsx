@@ -1,5 +1,5 @@
 import { Check, ChevronDown, Search } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { cn } from "../../utils/classNames";
 
 export interface SearchableSelectOption {
@@ -34,8 +34,10 @@ export function SearchableSelect({
   ariaLabel,
 }: SearchableSelectProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [dropdownPosition, setDropdownPosition] = useState({ above: false, optionsHeight: 256 });
 
   const selected = useMemo(() => options.find((option) => option.value === value), [options, value]);
   const filteredOptions = useMemo(() => {
@@ -68,6 +70,40 @@ export function SearchableSelect({
     };
   }, [open]);
 
+  useLayoutEffect(() => {
+    if (!open) return;
+
+    const updatePosition = () => {
+      const trigger = triggerRef.current?.getBoundingClientRect();
+      if (!trigger) return;
+
+      let top = 8;
+      let bottom = window.innerHeight - 8;
+      for (let parent = containerRef.current?.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
+        if (/auto|scroll|hidden/.test(getComputedStyle(parent).overflowY)) {
+          const bounds = parent.getBoundingClientRect();
+          top = Math.max(top, bounds.top);
+          bottom = Math.min(bottom, bounds.bottom);
+        }
+      }
+
+      const below = Math.max(0, bottom - trigger.bottom - 8);
+      const above = Math.max(0, trigger.top - top - 8);
+      const needed = Math.min(320, 56 + filteredOptions.length * 40);
+      const openAbove = below < needed && above > below;
+      const available = openAbove ? above : below;
+      setDropdownPosition({ above: openAbove, optionsHeight: Math.max(48, Math.min(256, available - 56)) });
+    };
+
+    updatePosition();
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", updatePosition, true);
+    return () => {
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", updatePosition, true);
+    };
+  }, [open, filteredOptions.length]);
+
   const selectOption = (option: SearchableSelectOption) => {
     if (option.disabled) return;
     onChange(option.value);
@@ -77,6 +113,7 @@ export function SearchableSelect({
   return (
     <div ref={containerRef} className={cn("relative", className)}>
       <button
+        ref={triggerRef}
         type="button"
         aria-label={ariaLabel ?? placeholder}
         aria-haspopup="listbox"
@@ -93,7 +130,7 @@ export function SearchableSelect({
       </button>
 
       {open ? (
-        <div className="absolute left-0 right-0 z-50 mt-2 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl">
+        <div className={cn("absolute left-0 right-0 z-50 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl", dropdownPosition.above ? "bottom-full mb-2" : "top-full mt-2")}>
           <div className="border-b border-slate-100 p-2">
             <div className="relative">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -107,7 +144,7 @@ export function SearchableSelect({
             </div>
           </div>
 
-          <div className="max-h-64 overflow-y-auto p-1" role="listbox">
+          <div className="overflow-y-auto p-1" role="listbox" style={{ maxHeight: dropdownPosition.optionsHeight }}>
             {filteredOptions.length === 0 ? (
               <div className="px-3 py-6 text-center text-sm text-slate-500">{emptyMessage}</div>
             ) : (

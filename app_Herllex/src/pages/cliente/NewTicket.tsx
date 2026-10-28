@@ -113,7 +113,7 @@ export default function NewTicket() {
       setCreatedTicket(ticket);
       setForm(emptyForm);
       setConfirmOpen(false);
-      if (files.length > 0) {
+      if (!isAdmin && files.length > 0) {
         try {
           await uploadTicketAttachments(ticket.id, files);
           setFiles([]);
@@ -197,8 +197,8 @@ export default function NewTicket() {
                     placeholder="Describe que ocurrio, desde cuando sucede y que impacto tiene."
                   />
                 </FormField>
-                <AttachmentPicker files={files} onChange={setFiles} onError={setFilesError} disabled={loading} />
-                {filesError ? <p className="text-sm font-medium text-rose-600">{filesError}</p> : null}
+                {!isAdmin ? <AttachmentPicker files={files} onChange={setFiles} onError={setFilesError} disabled={loading} /> : null}
+                {!isAdmin && filesError ? <p className="text-sm font-medium text-rose-600">{filesError}</p> : null}
                 <div className="flex justify-end">
                   <Button icon={<Save className="h-4 w-4" />} type="submit">
                     Registrar incidencia

@@ -1,19 +1,12 @@
-import { AlertTriangle, CheckCircle2, Flag, ListChecks, Lock, Play, RotateCcw, Save, Tags, UserCheck } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ListChecks, Lock, Play, RotateCcw, Save } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  assignTicket,
   getApiErrorMessage,
-  getTechnicians,
-  getTicketCategories,
-  getTicketPriorities,
   getTicketStatuses,
-  updateTicketClassification,
-  updateTicketPriority,
   updateTicketStatus,
   changeTicketStatusExceptionally,
 } from "../../services/api";
 import type { TicketCatalogOption, TicketDetail } from "../../types/ticket";
-import type { User } from "../../types/user";
 import { Badge } from "../common/Badge";
 import { Button } from "../common/Button";
 import { Card, CardBody, CardHeader } from "../common/Card";
@@ -24,7 +17,7 @@ import { useToast } from "../common/ToastProvider";
 import { FormField, textareaClassName } from "../forms/FormField";
 
 type TicketActionRole = "admin" | "tecnico" | "supervisor";
-type ActionKey = "assignment" | "status" | "classification" | "priority" | "resolution";
+type ActionKey = "status" | "resolution";
 type ConfirmAction = "reopen" | "resolution";
 
 interface TicketActionsPanelProps {
@@ -73,14 +66,8 @@ function allowedAdminStatusNames(currentStatusName: string, hasAssignedTechnicia
 
 export function TicketActionsPanel({ ticket, role, onTicketUpdate }: TicketActionsPanelProps) {
   const { notify } = useToast();
-  const [technicians, setTechnicians] = useState<User[]>([]);
-  const [categories, setCategories] = useState<TicketCatalogOption[]>([]);
-  const [priorities, setPriorities] = useState<TicketCatalogOption[]>([]);
   const [statuses, setStatuses] = useState<TicketCatalogOption[]>([]);
-  const [technicianId, setTechnicianId] = useState(ticket.tecnicoAsignadoId ?? "");
   const [statusId, setStatusId] = useState("");
-  const [categoryId, setCategoryId] = useState(ticket.categoriaFinalId ?? "");
-  const [priorityId, setPriorityId] = useState(ticket.prioridadFinalId ?? "");
   const [solution, setSolution] = useState(ticket.solucion ?? "");
   const [solutionError, setSolutionError] = useState<string | null>(null);
   const [loadingOptions, setLoadingOptions] = useState(true);
@@ -89,7 +76,8 @@ export function TicketActionsPanel({ ticket, role, onTicketUpdate }: TicketActio
   const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null);
   const savingRef = useRef(false);
 
-  const canSupervise = role === "admin" || role === "supervisor";
+  const canSupervise = role === "supervisor";
+  const canChangeStatus = role === "admin" || role === "supervisor";
   const currentStatusName = normalizeStatusName(ticket.estado);
   const hasAssignedTechnician = Boolean(ticket.tecnicoAsignadoId);
   const hasAssignmentMismatch = currentStatusName === STATUS_PENDING && hasAssignedTechnician;
@@ -106,33 +94,19 @@ export function TicketActionsPanel({ ticket, role, onTicketUpdate }: TicketActio
   const inProgressStatus = useMemo(() => findStatus(statuses, STATUS_IN_PROGRESS), [statuses]);
   const resolvedStatus = useMemo(() => findStatus(statuses, STATUS_RESOLVED), [statuses]);
   const visibleStatuses = useMemo(() => {
-    if (!canSupervise) return [];
+    if (!canChangeStatus) return [];
     const allowedNames = allowedAdminStatusNames(currentStatusName, hasAssignedTechnician, Boolean(ticket.solucion?.trim()));
     return statuses.filter((status) => allowedNames.includes(normalizeStatusName(status.nombre)) || allowedNames.includes(normalizeStatusName(status.label)));
-  }, [currentStatusName, hasAssignedTechnician, canSupervise, statuses, ticket.solucion]);
-  const technicianOptions = useMemo(() => technicians.map((technician) => ({ value: technician.id, label: technician.nombre })), [technicians]);
+  }, [currentStatusName, hasAssignedTechnician, canChangeStatus, statuses, ticket.solucion]);
   const statusOptions = useMemo(() => visibleStatuses.map((status) => ({ value: status.id, label: status.label })), [visibleStatuses]);
-  const categoryOptions = useMemo(() => categories.map((category) => ({ value: category.id, label: category.label })), [categories]);
-  const priorityOptions = useMemo(() => priorities.map((priority) => ({ value: priority.id, label: priority.label })), [priorities]);
 
-  const canSaveAssignment = Boolean(
-    canSupervise
-    && !isClosed
-    && technicianId
-    && (technicianId !== (ticket.tecnicoAsignadoId ?? "") || hasAssignmentMismatch),
-  );
-  const canSaveStatus = Boolean(statusId && selectedTargetStatus);
-  const canSaveCategory = canSupervise && !isClosed && categoryId && categoryId !== (ticket.categoriaFinalId ?? "");
-  const canSavePriority = canSupervise && !isClosed && priorityId && priorityId !== (ticket.prioridadFinalId ?? "");
+  const canSaveStatus = Boolean(canChangeStatus && statusId && selectedTargetStatus);
   const canResolve = role === "tecnico" && !isClosed && isInProgress && Boolean(resolvedStatus);
   const canStart = role === "tecnico" && !isClosed && isAssigned && Boolean(inProgressStatus);
   const isReopenTarget = (isResolved || isClosed) && selectedTargetName === STATUS_IN_PROGRESS;
 
   useEffect(() => {
-    setTechnicianId(ticket.tecnicoAsignadoId ?? "");
     setStatusId("");
-    setCategoryId(ticket.categoriaFinalId ?? "");
-    setPriorityId(ticket.prioridadFinalId ?? "");
     setSolution(ticket.solucion ?? "");
     setSolutionError(null);
     setConfirmAction(null);
@@ -143,20 +117,10 @@ export function TicketActionsPanel({ ticket, role, onTicketUpdate }: TicketActio
     setLoadingOptions(true);
     setOptionsError(null);
 
-    const requests: Array<Promise<unknown>> = [getTicketStatuses()];
-    if (canSupervise) {
-      requests.push(getTicketCategories(), getTicketPriorities(), getTechnicians());
-    }
-
-    Promise.all(requests)
-      .then((responses) => {
+    getTicketStatuses()
+      .then((response) => {
         if (!active) return;
-        setStatuses(responses[0] as TicketCatalogOption[]);
-        if (canSupervise) {
-          setCategories(responses[1] as TicketCatalogOption[]);
-          setPriorities(responses[2] as TicketCatalogOption[]);
-          setTechnicians((responses[3] as User[]).filter((user) => user.backendRol === "TECNICO" && user.activo !== false));
-        }
+        setStatuses(response);
       })
       .catch((error) => {
         if (!active) return;
@@ -169,13 +133,10 @@ export function TicketActionsPanel({ ticket, role, onTicketUpdate }: TicketActio
     return () => {
       active = false;
     };
-  }, [canSupervise]);
+  }, []);
 
   const resetDraft = (key: ActionKey) => {
-    if (key === "assignment") setTechnicianId(ticket.tecnicoAsignadoId ?? "");
     if (key === "status") setStatusId("");
-    if (key === "classification") setCategoryId(ticket.categoriaFinalId ?? "");
-    if (key === "priority") setPriorityId(ticket.prioridadFinalId ?? "");
     if (key === "resolution") {
       setSolution(ticket.solucion ?? "");
       setSolutionError(null);
@@ -189,10 +150,7 @@ export function TicketActionsPanel({ ticket, role, onTicketUpdate }: TicketActio
       setSaving(key);
       const updated = await action();
       onTicketUpdate(updated);
-      setTechnicianId(updated.tecnicoAsignadoId ?? "");
       setStatusId("");
-      setCategoryId(updated.categoriaFinalId ?? "");
-      setPriorityId(updated.prioridadFinalId ?? "");
       setSolution(updated.solucion ?? "");
       notify({ type: "success", title: successTitle, message: `${updated.codigo} actualizado.` });
       return true;
@@ -271,50 +229,21 @@ export function TicketActionsPanel({ ticket, role, onTicketUpdate }: TicketActio
   return (
     <>
       <Card>
-        <CardHeader title="Gestion del ticket" description={`Estado actual: ${currentStatusLabel}`} />
+        <CardHeader title="Gestion del ticket" />
         <CardBody className="space-y-4">
           {isClosed ? (
             <div className="flex items-center gap-2 rounded-md border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-medium text-slate-600">
               <Lock className="h-4 w-4" />
-              {canSupervise ? "Ticket cerrado. Solo se permiten correcciones excepcionales autorizadas." : "Ticket cerrado. La gestion queda en modo lectura."}
+              {canChangeStatus ? "Ticket cerrado. Solo se permiten correcciones excepcionales autorizadas." : "Ticket cerrado. La gestion queda en modo lectura."}
             </div>
           ) : null}
 
-          {canSupervise ? (
-            <ActionRow icon={<UserCheck className="h-4 w-4" />} label="Tecnico asignado">
-              <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
-                <FormField label="Tecnico">
-                  <SearchableSelect
-                    value={technicianId}
-                    options={technicianOptions}
-                    placeholder="Seleccionar tecnico"
-                    searchPlaceholder="Buscar tecnico..."
-                    emptyMessage="Sin tecnicos encontrados"
-                    disabled={isClosed}
-                    onChange={setTechnicianId}
-                  />
-                </FormField>
-                <Button
-                  className="self-end"
-                  icon={<Save className="h-4 w-4" />}
-                  type="button"
-                  variant="secondary"
-                  loading={saving === "assignment"}
-                  disabled={!canSaveAssignment || saving !== null}
-                  onClick={() => runAction("assignment", () => assignTicket(ticket.id, technicianId), "Tecnico asignado")}
-                >
-                  Guardar
-                </Button>
-              </div>
-            </ActionRow>
-          ) : null}
-
-          <ActionRow icon={isResolved ? <RotateCcw className="h-4 w-4" /> : <ListChecks className="h-4 w-4" />} label="Estado operativo">
+          <ActionRow icon={isResolved ? <RotateCcw className="h-4 w-4" /> : <ListChecks className="h-4 w-4" />} label="Estado operativo" className={canStart || hasAssignmentMismatch ? "" : "hidden xl:block"}>
             <div className="space-y-3">
               <div className="flex min-h-10 flex-wrap items-center justify-between gap-3 rounded-md border border-slate-200 bg-white px-3 py-2">
                 <div>
-                  <p className="text-xs font-medium text-slate-500">Estado actual</p>
-                  <div className="mt-1">
+                  <p className="hidden text-xs font-medium text-slate-500 xl:block">Estado actual</p>
+                  <div className="hidden xl:mt-1 xl:block">
                     <Badge tone={currentStatusTone}>{currentStatusLabel}</Badge>
                   </div>
                 </div>
@@ -336,8 +265,10 @@ export function TicketActionsPanel({ ticket, role, onTicketUpdate }: TicketActio
                   <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                   <p>
                     {canSupervise
-                      ? "Este dato historico tiene tecnico asignado y estado Pendiente. Guarda la asignacion o cambia a Asignado para sincronizarlo de forma controlada."
-                      : "Este dato historico tiene tecnico asignado y estado Pendiente. Un administrador o supervisor debe sincronizarlo antes de iniciar la atencion."}
+                      ? "Este dato historico tiene tecnico asignado y estado Pendiente. Revisa la decision ML o cambia a Asignado para sincronizarlo de forma controlada."
+                      : canChangeStatus
+                        ? "Este dato historico tiene tecnico asignado y estado Pendiente. Usa un cambio excepcional a Asignado para sincronizarlo."
+                        : "Este dato historico tiene tecnico asignado y estado Pendiente. Un administrador o supervisor debe sincronizarlo antes de iniciar la atencion."}
                   </p>
                 </div>
               ) : null}
@@ -345,7 +276,7 @@ export function TicketActionsPanel({ ticket, role, onTicketUpdate }: TicketActio
             </div>
           </ActionRow>
 
-          {canSupervise && visibleStatuses.length > 0 ? (
+          {canChangeStatus && visibleStatuses.length > 0 ? (
             <ActionRow icon={<RotateCcw className="h-4 w-4" />} label="Correccion excepcional de estado">
               <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
                 <FormField label="Estado de destino">
@@ -387,62 +318,6 @@ export function TicketActionsPanel({ ticket, role, onTicketUpdate }: TicketActio
             </ActionRow>
           ) : null}
 
-          {canSupervise ? (
-            <>
-              <ActionRow icon={<Tags className="h-4 w-4" />} label="Clasificacion final">
-                <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
-                  <FormField label="Categoria">
-                    <SearchableSelect
-                      value={categoryId}
-                      options={categoryOptions}
-                      placeholder="Pendiente"
-                      searchPlaceholder="Buscar categoria..."
-                      emptyMessage="Sin categorias encontradas"
-                      disabled={isClosed}
-                      onChange={setCategoryId}
-                    />
-                  </FormField>
-                  <Button
-                    className="self-end"
-                    icon={<Save className="h-4 w-4" />}
-                    type="button"
-                    variant="secondary"
-                    loading={saving === "classification"}
-                    disabled={!canSaveCategory || saving !== null}
-                    onClick={() => runAction("classification", () => updateTicketClassification(ticket.id, categoryId), "Clasificacion actualizada")}
-                  >
-                    Guardar
-                  </Button>
-                </div>
-              </ActionRow>
-              <ActionRow icon={<Flag className="h-4 w-4" />} label="Prioridad final">
-              <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
-                <FormField label="Prioridad">
-                  <SearchableSelect
-                    value={priorityId}
-                    options={priorityOptions}
-                    placeholder="Sin definir"
-                    searchPlaceholder="Buscar prioridad..."
-                    emptyMessage="Sin prioridades encontradas"
-                    disabled={isClosed}
-                    onChange={setPriorityId}
-                  />
-                </FormField>
-                <Button
-                  className="self-end"
-                  icon={<Save className="h-4 w-4" />}
-                  type="button"
-                  variant="secondary"
-                  loading={saving === "priority"}
-                  disabled={!canSavePriority || saving !== null}
-                  onClick={() => runAction("priority", () => updateTicketPriority(ticket.id, priorityId), "Prioridad actualizada")}
-                >
-                  Guardar
-                </Button>
-              </div>
-              </ActionRow>
-            </>
-          ) : null}
         </CardBody>
       </Card>
 
@@ -468,9 +343,9 @@ export function TicketActionsPanel({ ticket, role, onTicketUpdate }: TicketActio
   );
 }
 
-function ActionRow({ icon, label, children }: { icon: React.ReactNode; label: string; children: React.ReactNode }) {
+function ActionRow({ icon, label, children, className = "" }: { icon: React.ReactNode; label: string; children: React.ReactNode; className?: string }) {
   return (
-    <div className="rounded-md border border-slate-100 bg-slate-50 p-4">
+    <div className={`rounded-md border border-slate-100 bg-slate-50 p-4 ${className}`}>
       <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-slate-900">
         <span className="flex h-7 w-7 items-center justify-center rounded-md bg-white text-slate-600 ring-1 ring-slate-200">{icon}</span>
         {label}

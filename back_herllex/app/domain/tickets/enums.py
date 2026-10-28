@@ -11,4 +11,9 @@ class TicketStatusName(StrEnum):
     CERRADO = "CERRADO"
 
 
-__all__ = ["RoleName", "TicketStatusName"]
+class MlReviewResult(StrEnum):
+    VALIDADO = "VALIDADO"
+    CORREGIDO = "CORREGIDO"
+
+
+__all__ = ["RoleName", "TicketStatusName", "MlReviewResult"]

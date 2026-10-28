@@ -8,8 +8,9 @@ from app.application.ports.attachment_uow import AttachmentUnitOfWork
 from app.application.ports.file_storage import FileStoragePort
 from app.application.tickets.commands import Actor
 from app.domain.attachments.entities import AttachmentRecord
-from app.domain.exceptions import DomainResourceNotFoundError, DomainValidationError
+from app.domain.exceptions import DomainPermissionError, DomainResourceNotFoundError, DomainValidationError
 from app.domain.tickets.policies import ensure_can_read_ticket
+from app.domain.users.roles import RoleName
 
 
 ALLOWED_MIME_TYPES: dict[str, set[str]] = {
@@ -143,6 +144,8 @@ class UploadAttachments:
         self.now = now
 
     def execute(self, command: UploadAttachmentsCommand) -> list[AttachmentRecord]:
+        if command.actor.role is not RoleName.CLIENTE:
+            raise DomainPermissionError("Solo el cliente puede adjuntar evidencias.")
         if not command.files:
             raise DomainValidationError("Selecciona al menos un archivo.")
         if len(command.files) > 10:

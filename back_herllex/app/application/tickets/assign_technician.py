@@ -1,6 +1,7 @@
 from app.application.ports.ticket_uow import TicketUnitOfWork
-from app.application.tickets.commands import AssignTechnicianCommand
+from app.application.tickets.commands import AssignTechnicianCommand, ReviewMlDecisionCommand
 from app.application.tickets.common import required_ticket, run_transaction
+from app.application.tickets.review_ml_decision import ReviewMlDecision
 from app.domain.exceptions import DomainValidationError
 from app.domain.tickets.enums import TicketStatusName
 from app.domain.tickets.policies import ensure_can_supervise_ticket
@@ -22,6 +23,14 @@ class AssignTechnician:
         status_will_change = ticket.status is TicketStatusName.PENDIENTE
         if not assignment_changed and not status_will_change:
             return ticket.id
+
+        if self.uow.has_ml_prediction(ticket.id):
+            if ticket.final_category_id is None or ticket.final_priority_id is None:
+                raise DomainValidationError("La decision ML actual esta incompleta.")
+            return ReviewMlDecision(self.uow, self.now).execute(ReviewMlDecisionCommand(
+                actor=command.actor, ticket_id=ticket.id, category_id=ticket.final_category_id,
+                priority_id=ticket.final_priority_id, technician_id=command.technician_id,
+            ))
 
         def changes() -> int:
             changed_at = self.now()

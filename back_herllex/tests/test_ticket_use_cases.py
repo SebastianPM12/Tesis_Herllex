@@ -40,6 +40,9 @@ class FakeTicketUnitOfWork:
     def get_ticket(self, ticket_id: int):
         return self.ticket if self.ticket and self.ticket.id == ticket_id else None
 
+    def has_ml_prediction(self, ticket_id: int) -> bool:
+        return False
+
     def client_has_active_system(self, client_id: int, system_id: int) -> bool:
         return system_id == 7 and client_id == 3
 

@@ -18,6 +18,7 @@ import type {
   TicketListFilters,
   TicketListItem,
   TicketHistoryItem,
+  TicketMlReviewItem,
   TicketListResult,
   TicketCategory,
   TicketPriority,
@@ -350,6 +351,7 @@ function mapBackendTicketHistory(item: BackendTicketHistory): TicketHistoryItem 
     ticketId: String(item.ticket_id),
     usuarioId: item.usuario_id === null ? null : String(item.usuario_id),
     usuario: item.usuario,
+    tipoEventoCodigo: item.tipo_evento,
     tipoEvento: formatCatalogValue(item.tipo_evento) ?? item.tipo_evento,
     descripcion: item.descripcion,
     valorAnterior: item.valor_anterior,
@@ -547,6 +549,58 @@ export async function updateTicketPriority(id: string | number, priorityId: stri
   });
   emitTicketsChanged();
   return mapBackendTicket(response.data);
+}
+
+export async function reviewTicketMlDecision(
+  id: string | number,
+  values: { categoryId: string; priorityId: string; technicianId: string },
+): Promise<TicketDetail> {
+  const response = await apiClient.post<BackendTicket>(`/api/tickets/${id}/revision-ml`, {
+    categoria_final_id: Number(values.categoryId),
+    prioridad_final_id: Number(values.priorityId),
+    tecnico_asignado_id: Number(values.technicianId),
+  });
+  emitTicketsChanged();
+  return mapBackendTicket(response.data);
+}
+
+interface BackendTicketMlReview {
+  id: number;
+  ticket_id: number;
+  supervisor_id: number;
+  supervisor_nombre: string;
+  resultado: "VALIDADO" | "CORREGIDO";
+  categoria_anterior_id: number | null;
+  categoria_anterior_nombre: string | null;
+  categoria_final_id: number;
+  categoria_final_nombre: string;
+  prioridad_anterior_id: number | null;
+  prioridad_anterior_nombre: string | null;
+  prioridad_final_id: number;
+  prioridad_final_nombre: string;
+  tecnico_anterior_id: number | null;
+  tecnico_anterior_nombre: string | null;
+  tecnico_final_id: number;
+  tecnico_final_nombre: string;
+  fecha: string;
+}
+
+export async function getTicketMlReviews(ticketId: string | number): Promise<TicketMlReviewItem[]> {
+  const response = await apiClient.get<BackendTicketMlReview[]>(`/api/tickets/${ticketId}/revisiones-ml`);
+  return response.data.map((item) => ({
+    id: String(item.id), ticketId: String(item.ticket_id), supervisorId: String(item.supervisor_id),
+    supervisorName: item.supervisor_nombre, result: item.resultado,
+    categoryBeforeId: item.categoria_anterior_id === null ? null : String(item.categoria_anterior_id),
+    categoryBeforeName: item.categoria_anterior_nombre,
+    categoryAfterId: String(item.categoria_final_id), categoryAfterName: item.categoria_final_nombre,
+    priorityBeforeId: item.prioridad_anterior_id === null ? null : String(item.prioridad_anterior_id),
+    priorityBeforeName: item.prioridad_anterior_nombre,
+    priorityAfterId: String(item.prioridad_final_id), priorityAfterName: item.prioridad_final_nombre,
+    technicianBeforeId: item.tecnico_anterior_id === null ? null : String(item.tecnico_anterior_id),
+    technicianBeforeName: item.tecnico_anterior_nombre,
+    technicianAfterId: String(item.tecnico_final_id), technicianAfterName: item.tecnico_final_nombre,
+    reviewedAt: item.fecha,
+  }));
 }
 
 interface BackendClient {

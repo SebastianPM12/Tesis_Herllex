@@ -8,6 +8,7 @@ import { PageHeader } from "../../components/common/PageHeader";
 import { Skeleton } from "../../components/common/Skeleton";
 import { TicketActionsPanel } from "../../components/tickets/TicketActionsPanel";
 import { TicketHistoryPanel } from "../../components/tickets/TicketHistoryPanel";
+import { TicketMlReviewDrawer } from "../../components/tickets/TicketMlReviewDrawer";
 import { TicketReadOnlyDetail } from "../../components/tickets/TicketReadOnlyDetail";
 import { useTicketDataRefresh } from "../../hooks/useTicketDataRefresh";
 import { getApiErrorMessage, getTicketById } from "../../services/api";
@@ -18,6 +19,9 @@ export default function AdminTicketDetail({ mode = "admin" }: { mode?: "admin" |
   const [ticket, setTicket] = useState<TicketDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [reviewVersion, setReviewVersion] = useState(0);
+  const closeReview = useCallback(() => setReviewOpen(false), []);
 
   const loadTicket = useCallback(() => {
     if (!id) {
@@ -61,10 +65,20 @@ export default function AdminTicketDetail({ mode = "admin" }: { mode?: "admin" |
           <TicketReadOnlyDetail
             ticket={ticket}
             actionPanel={<TicketActionsPanel ticket={ticket} role={mode} onTicketUpdate={(updated) => setTicket(updated)} />}
+            onReviewMl={mode === "supervisor" && Boolean(ticket.categoriaPredichaId || ticket.prioridadSugeridaId || ticket.tecnicoSugeridoId)
+              ? () => setReviewOpen(true) : undefined}
           />
           <div className="mt-6">
-            <TicketHistoryPanel ticketId={ticket.id} refreshKey={ticket.fechaUltimaActualizacion} />
+            <TicketHistoryPanel ticketId={ticket.id} refreshKey={`${ticket.fechaUltimaActualizacion}-${reviewVersion}`} />
           </div>
+          {reviewOpen && mode === "supervisor" ? (
+            <TicketMlReviewDrawer
+              ticket={ticket}
+              onClose={closeReview}
+              onTicketUpdate={setTicket}
+              onReviewSaved={() => setReviewVersion((version) => version + 1)}
+            />
+          ) : null}
         </>
       ) : (
         <EmptyState title="Ticket no encontrado" description="No existe una incidencia con ese identificador." />
