@@ -1,5 +1,5 @@
 import { EllipsisVertical } from "lucide-react";
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "../../utils/classNames";
 
 export interface ActionMenuItem {
@@ -23,6 +23,7 @@ export function ActionMenu({ items, label = "Abrir acciones", align = "right" }:
   const containerRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const menuId = useId();
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState({ top: viewportGap, left: viewportGap, maxHeight: 320 });
 
@@ -54,10 +55,23 @@ export function ActionMenu({ items, label = "Abrir acciones", align = "right" }:
     };
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key === "Escape") {
+        setOpen(false);
+        buttonRef.current?.focus();
+        return;
+      }
+      if (!menuRef.current?.contains(event.target as Node) || !["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+      const options = Array.from(menuRef.current.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not([disabled])'));
+      if (!options.length) return;
+      event.preventDefault();
+      const index = options.indexOf(event.target as HTMLButtonElement);
+      const next = event.key === "Home" ? 0 : event.key === "End" ? options.length - 1
+        : event.key === "ArrowDown" ? (index + 1) % options.length : (index - 1 + options.length) % options.length;
+      options[next].focus();
     };
 
     updatePosition();
+    menuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]:not([disabled])')?.focus();
     document.addEventListener("mousedown", handlePointerDown);
     document.addEventListener("keydown", handleKeyDown);
     window.addEventListener("resize", updatePosition);
@@ -77,9 +91,11 @@ export function ActionMenu({ items, label = "Abrir acciones", align = "right" }:
         type="button"
         aria-label={label}
         aria-haspopup="menu"
+        aria-controls={menuId}
         aria-expanded={open}
         disabled={items.length === 0}
         onClick={() => setOpen((current) => !current)}
+        onKeyDown={(event) => { if (event.key === "ArrowDown") { event.preventDefault(); setOpen(true); } }}
         className="focus-ring inline-flex h-9 w-9 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-600 shadow-sm transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
       >
         <EllipsisVertical className="h-4 w-4" />
@@ -88,6 +104,7 @@ export function ActionMenu({ items, label = "Abrir acciones", align = "right" }:
       {open ? (
         <div
           ref={menuRef}
+          id={menuId}
           className="fixed z-[90] overflow-y-auto rounded-lg border border-slate-200 bg-white py-1 text-sm shadow-xl"
           role="menu"
           style={{ top: position.top, left: position.left, width: menuWidth, maxHeight: position.maxHeight }}
@@ -102,6 +119,7 @@ export function ActionMenu({ items, label = "Abrir acciones", align = "right" }:
                 if (item.disabled) return;
                 item.onSelect();
                 setOpen(false);
+                buttonRef.current?.focus();
               }}
               className={cn(
                 "flex w-full items-center gap-2 px-3 py-2 text-left transition disabled:cursor-not-allowed disabled:opacity-50",

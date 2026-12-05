@@ -10,6 +10,7 @@ from app.infrastructure.database.repositories.client_repository import ClientRep
 from app.infrastructure.database.repositories.client_system_repository import ClientSystemRepository
 from app.infrastructure.database.repositories.system_repository import SystemRepository
 from app.infrastructure.services.auth_service import ROLE_ADMIN, ROLE_CLIENTE, ROLE_SUPERVISOR, ROLE_TECNICO, role_name
+from app.infrastructure.services.admin_audit_service import audit_snapshot, record_admin_change
 
 
 def serialize_system(system: System, include_clients: bool = False) -> dict:
@@ -76,10 +77,11 @@ class SystemService:
         self.ensure_can_read_system(current_user, system)
         return serialize_system(system, include_clients=role_name(current_user) == ROLE_ADMIN)
 
-    def create_system(self, payload: Mapping[str, Any]) -> dict:
+    def create_system(self, payload: Mapping[str, Any], *, actor_id: int | None = None) -> dict:
         system = System(**payload)
         try:
             self.systems.add(system)
+            record_admin_change(self.db, actor_id=actor_id, action="CREAR", entity=system)
             self.db.commit()
         except Exception:
             self.db.rollback()
@@ -87,13 +89,15 @@ class SystemService:
         self.systems.refresh(system)
         return serialize_system(system, include_clients=True)
 
-    def update_system(self, system_id: int, changes: Mapping[str, Any]) -> dict:
+    def update_system(self, system_id: int, changes: Mapping[str, Any], *, actor_id: int | None = None) -> dict:
         system = self.systems.get_by_id(system_id)
         if system is None:
             raise ResourceNotFoundError("Sistema no encontrado.")
+        before = audit_snapshot(system)
         for field, value in changes.items():
             setattr(system, field, value)
         try:
+            record_admin_change(self.db, actor_id=actor_id, action="ACTUALIZAR", entity=system, before=before)
             self.db.commit()
         except Exception:
             self.db.rollback()

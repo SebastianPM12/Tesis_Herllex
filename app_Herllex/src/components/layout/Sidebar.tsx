@@ -31,7 +31,7 @@ export function Sidebar({ items, bottomLabel, bottomTo, onClose }: SidebarProps)
   };
 
   return (
-    <aside className="flex h-full w-72 flex-col border-r border-slate-200 bg-white">
+    <aside className="flex h-full w-[min(18rem,100vw)] flex-col border-r border-slate-200 bg-white">
       <div className="flex h-16 items-center justify-between border-b border-slate-100 px-5">
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-md bg-blue-600 text-white">
@@ -54,7 +54,7 @@ export function Sidebar({ items, bottomLabel, bottomTo, onClose }: SidebarProps)
         </div>
       </div>
 
-      <nav className="flex-1 space-y-1 px-3">
+      <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3">
         {items.map((item) => {
           const Icon = item.icon;
           return (

@@ -3,9 +3,9 @@ from typing import Protocol
 
 
 @dataclass(frozen=True, slots=True)
-class LabelMargin:
+class LabelProbability:
     label: str
-    margin: float
+    probability: float
 
 
 @dataclass(frozen=True, slots=True)
@@ -14,9 +14,9 @@ class TicketPrediction:
     model_version: str
     category: str
     priority: str
-    category_margins: tuple[LabelMargin, ...]
-    priority_margins: tuple[LabelMargin, ...]
-    technician_ranking: tuple[LabelMargin, ...]
+    category_probabilities: tuple[LabelProbability, ...]
+    priority_probabilities: tuple[LabelProbability, ...]
+    technician_ranking: tuple[LabelProbability, ...]
 
 
 class TicketPredictionPort(Protocol):

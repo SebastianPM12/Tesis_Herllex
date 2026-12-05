@@ -7,6 +7,7 @@ import SupervisorLayout from "../layouts/SupervisorLayout";
 import Login from "../pages/auth/Login";
 import RequiredPasswordChange from "../pages/auth/RequiredPasswordChange";
 import AdminClients from "../pages/admin/AdminClients";
+import AdminAudit from "../pages/admin/AdminAudit";
 import AdminNotifications from "../pages/admin/AdminNotifications";
 import AdminReports from "../pages/admin/AdminReports";
 import AdminProfile from "../pages/admin/AdminProfile";
@@ -148,6 +149,7 @@ export default function AppRoutes() {
         <Route path="clientes" element={<AdminClients />} />
         <Route path="sistemas" element={<AdminSystems />} />
         <Route path="usuarios" element={<AdminUsers />} />
+        <Route path="auditoria" element={<AdminAudit />} />
         <Route path="reportes" element={<AdminReports />} />
         <Route path="notificaciones" element={<AdminNotifications />} />
         <Route path="perfil" element={<AdminProfile />} />

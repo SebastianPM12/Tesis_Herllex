@@ -17,8 +17,8 @@ def list_clients(_: User = Depends(require_admin), db: Session = Depends(get_db)
 
 
 @router.post("", response_model=ClientRead, status_code=status.HTTP_201_CREATED, summary="Crear cliente")
-def create_client(payload: ClientCreate, _: User = Depends(require_admin), db: Session = Depends(get_db)):
-    return ClientService(db).create_client(payload.model_dump())
+def create_client(payload: ClientCreate, current_user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    return ClientService(db).create_client(payload.model_dump(), actor_id=current_user.id)
 
 
 @router.get("/{client_id}", response_model=ClientRead, summary="Obtener cliente")
@@ -30,7 +30,7 @@ def get_client(client_id: int, _: User = Depends(require_admin), db: Session = D
 def update_client(
     client_id: int,
     payload: ClientUpdate,
-    _: User = Depends(require_admin),
+    current_user: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
-    return ClientService(db).update_client(client_id, payload.model_dump(exclude_unset=True))
+    return ClientService(db).update_client(client_id, payload.model_dump(exclude_unset=True), actor_id=current_user.id)

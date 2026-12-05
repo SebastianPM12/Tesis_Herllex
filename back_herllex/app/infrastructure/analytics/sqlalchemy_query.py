@@ -184,13 +184,13 @@ class SqlAlchemyAnalyticsQuery:
         average, samples, discarded = values
         return {"promedioMinutos": average, "muestras": samples, "descartadosInconsistentes": discarded}
 
-    def _report_conditions(self, scope: AnalyticsScope, filters: ReportFilters) -> list:
+    def _report_conditions(self, scope: AnalyticsScope, filters: ReportFilters, *, include_status: bool = True) -> list:
         conditions = self._scope_conditions(scope)
         if filters.date_from:
             conditions.append(Ticket.fecha_creacion >= datetime.combine(filters.date_from, time.min))
         if filters.date_to:
             conditions.append(Ticket.fecha_creacion < datetime.combine(filters.date_to + timedelta(days=1), time.min))
-        if filters.status_id is not None:
+        if include_status and filters.status_id is not None:
             conditions.append(Ticket.estado_id == filters.status_id)
         if filters.priority_id is not None:
             conditions.append(Ticket.prioridad_final_id == filters.priority_id)
@@ -216,20 +216,34 @@ class SqlAlchemyAnalyticsQuery:
         ).all()
         return self._metric_items(rows)
 
-    def _resolution_metric(self, conditions: list) -> dict:
-        valid = [Ticket.fecha_creacion.is_not(None), Ticket.fecha_resolucion.is_not(None), Ticket.estado.has(TicketStatus.nombre.in_(RESOLUTION_STATUSES)), *conditions]
-        inconsistent = self.db.scalar(select(func.count(Ticket.id)).where(*valid, Ticket.fecha_resolucion < Ticket.fecha_creacion)) or 0
+    def _closure_metric(self, conditions: list) -> dict:
+        valid = [Ticket.fecha_creacion.is_not(None), Ticket.fecha_cierre.is_not(None), Ticket.estado.has(TicketStatus.nombre == CLOSED_STATUS), *conditions]
+        inconsistent = self.db.scalar(select(func.count(Ticket.id)).where(*valid, Ticket.fecha_cierre < Ticket.fecha_creacion)) or 0
         if self.db.get_bind().dialect.name == "postgresql":
-            duration = func.extract("epoch", Ticket.fecha_resolucion - Ticket.fecha_creacion) / 60.0
+            duration = func.extract("epoch", Ticket.fecha_cierre - Ticket.fecha_creacion) / 60.0
         else:
-            duration = (func.julianday(Ticket.fecha_resolucion) - func.julianday(Ticket.fecha_creacion)) * 1440.0
+            duration = (func.julianday(Ticket.fecha_cierre) - func.julianday(Ticket.fecha_creacion)) * 1440.0
         average, samples = self.db.execute(
-            select(func.avg(duration), func.count(Ticket.id)).where(*valid, Ticket.fecha_resolucion >= Ticket.fecha_creacion)
+            select(func.avg(duration), func.count(Ticket.id)).where(*valid, Ticket.fecha_cierre >= Ticket.fecha_creacion)
         ).one()
         return self._time_metric((round(float(average), 2) if average is not None else None, int(samples), int(inconsistent)))
 
+    def _closure_ratio(self, conditions: list) -> dict:
+        total = int(self.db.scalar(select(func.count(Ticket.id)).where(*conditions)) or 0)
+        closed = int(self.db.scalar(
+            select(func.count(Ticket.id)).where(
+                *conditions, Ticket.estado.has(TicketStatus.nombre == CLOSED_STATUS)
+            )
+        ) or 0)
+        return {
+            "porcentaje": round(closed * 100 / total, 2) if total else None,
+            "cerrados": closed,
+            "total": total,
+        }
+
     def report(self, scope: AnalyticsScope, role: str, filters: ReportFilters) -> dict:
         conditions = self._report_conditions(scope, filters)
+        indicator_conditions = self._report_conditions(scope, filters, include_status=False)
         total = self.db.scalar(select(func.count(Ticket.id)).where(*conditions)) or 0
         status_rows = self.db.execute(
             select(TicketStatus.nombre, func.count(Ticket.id))
@@ -264,7 +278,8 @@ class SqlAlchemyAnalyticsQuery:
                 "ticketsActivos": sum(status_counts.get(name, 0) for name in ACTIVE_STATUSES),
                 "ticketsResueltos": status_counts.get(RESOLVED_STATUS, 0),
                 "ticketsCerrados": status_counts.get(CLOSED_STATUS, 0),
-                "tiempoPromedioResolucion": self._resolution_metric(conditions),
+                "tiempoPromedioCierre": self._closure_metric(indicator_conditions),
+                "ratioCierre": self._closure_ratio(indicator_conditions),
             },
             "ticketsPorEstado": self._metric_items(status_rows),
             "ticketsPorPrioridad": self._distribution(conditions, Priority, Ticket.prioridad_final_id, Priority.nombre, "SIN DEFINIR"),

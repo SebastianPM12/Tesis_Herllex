@@ -1,0 +1,146 @@
+{
+  "dataset_sha256": "49e04be588022a745b01adc532dc93734cf98e3fd81e41d9091024d49e5fcc98",
+  "n_registros": 576,
+  "uso": "implementacion",
+  "evaluacion_independiente_final": false,
+  "versiones": {
+    "python": "3.13.5",
+    "scikit-learn": "1.8.0",
+    "numpy": "2.3.5",
+    "scipy": "1.17.0",
+    "pandas": "2.2.3",
+    "joblib": "1.5.3"
+  },
+  "modelos": {
+    "categorizacion": {
+      "archivo": "modelo_lr_categorizacion_final.joblib",
+      "sha256": "f9f481ee00bfffa8bfe714d7c32a834b1dff8cbb99c46ef8ab8d9de589a6f355",
+      "n_train": 576,
+      "n_test": 0,
+      "hiperparametros": {
+        "clf__C": 0.25,
+        "tfidf__min_df": 1,
+        "tfidf__ngram_range": [
+          1,
+          1
+        ]
+      },
+      "clases": [
+        "CONFIGURACION",
+        "DOCUMENTACION",
+        "ERROR",
+        "MEJORA",
+        "RENDIMIENTO",
+        "REQUERIMIENTO",
+        "SEGURIDAD"
+      ],
+      "distribucion_clases": {
+        "ERROR": 251,
+        "MEJORA": 110,
+        "REQUERIMIENTO": 84,
+        "SEGURIDAD": 52,
+        "CONFIGURACION": 35,
+        "RENDIMIENTO": 24,
+        "DOCUMENTACION": 20
+      },
+      "vocabulario": 2585,
+      "iteraciones": [
+        11
+      ],
+      "macro_f1_experimental_70_30": 0.4976833873450416,
+      "verificacion_tecnica": "OK: carga, predict, predict_proba, clases y serialización",
+      "ejemplos_sinteticos": [
+        {
+          "entrada": "Error al guardar una factura. El sistema muestra un mensaje de error.",
+          "prediccion": "ERROR"
+        },
+        {
+          "entrada": "Solicitud de mejora. Agregar un filtro al reporte de ventas.",
+          "prediccion": "CONFIGURACION"
+        }
+      ]
+    },
+    "priorizacion": {
+      "archivo": "modelo_lr_priorizacion_final.joblib",
+      "sha256": "23f03a66194ca911c78e180a12812911183f03aebb849107520bda7434e1a130",
+      "n_train": 576,
+      "n_test": 0,
+      "hiperparametros": {
+        "clf__C": 0.5,
+        "tfidf__min_df": 2,
+        "tfidf__ngram_range": [
+          1,
+          1
+        ]
+      },
+      "clases": [
+        "ALTA",
+        "BAJA",
+        "CRITICA",
+        "MEDIA"
+      ],
+      "distribucion_clases": {
+        "MEDIA": 277,
+        "ALTA": 142,
+        "BAJA": 133,
+        "CRITICA": 24
+      },
+      "vocabulario": 1184,
+      "iteraciones": [
+        17
+      ],
+      "macro_f1_experimental_70_30": 0.45258362587481227,
+      "verificacion_tecnica": "OK: carga, predict, predict_proba, clases y serialización",
+      "ejemplos_sinteticos": [
+        {
+          "entrada": "Error al guardar una factura. El sistema muestra un mensaje de error.",
+          "prediccion": "ALTA"
+        },
+        {
+          "entrada": "Solicitud de mejora. Agregar un filtro al reporte de ventas.",
+          "prediccion": "MEDIA"
+        }
+      ]
+    },
+    "asignacion": {
+      "archivo": "modelo_lr_asignacion_final.joblib",
+      "sha256": "73efaa599ee4204eec9a5430eedc0dd6835213da1b83c3c9af8abf7df6b49534",
+      "n_train": 576,
+      "n_test": 0,
+      "hiperparametros": {
+        "clf__C": 0.5,
+        "tfidf__min_df": 2,
+        "tfidf__ngram_range": [
+          1,
+          2
+        ]
+      },
+      "clases": [
+        "Angel García",
+        "Dario Espinoza",
+        "Miguel Gutiérrez"
+      ],
+      "distribucion_clases": {
+        "Angel García": 300,
+        "Miguel Gutiérrez": 142,
+        "Dario Espinoza": 134
+      },
+      "vocabulario": 2649,
+      "iteraciones": [
+        13
+      ],
+      "macro_f1_experimental_70_30": 0.5135704385565126,
+      "verificacion_tecnica": "OK: carga, predict, predict_proba, clases y serialización",
+      "ejemplos_sinteticos": [
+        {
+          "entrada": "OptyFab ERP. Error al guardar una factura. El sistema muestra un mensaje de error.",
+          "prediccion": "Angel García"
+        },
+        {
+          "entrada": "OptyFab ERP. Solicitud de mejora. Agregar un filtro al reporte de ventas.",
+          "prediccion": "Angel García"
+        }
+      ]
+    }
+  }
+}

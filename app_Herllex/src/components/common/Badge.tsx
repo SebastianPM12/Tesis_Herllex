@@ -30,7 +30,6 @@ const priorityTone: Record<TicketPriority, BadgeTone> = {
 
 const categoryTone: Record<TicketCategory, BadgeTone> = {
   Error: "rose",
-  Consulta: "blue",
   Requerimiento: "violet",
   Configuración: "green",
   Mejora: "cyan",

@@ -2,7 +2,6 @@ export type TicketStatus = "Pendiente" | "Asignado" | "En proceso" | "Resuelto" 
 export type TicketPriority = "Baja" | "Media" | "Alta" | "Crítica";
 export type TicketCategory =
   | "Error"
-  | "Consulta"
   | "Requerimiento"
   | "Configuración"
   | "Mejora"

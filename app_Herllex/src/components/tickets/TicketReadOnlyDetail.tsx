@@ -12,7 +12,6 @@ type CatalogKind = "category" | "priority" | "status";
 const toneByKind: Record<CatalogKind, Record<string, BadgeTone>> = {
   category: {
     error: "rose",
-    consulta: "blue",
     requerimiento: "violet",
     configuracion: "green",
     mejora: "cyan",

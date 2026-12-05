@@ -1,0 +1,30 @@
+# Local environments and generated output
+**/.env
+**/.env.local
+**/.venv/
+**/node_modules/
+**/dist/
+**/__pycache__/
+**/.pytest_cache/
+**/.pytest_tmp*/
+**/*.pyc
+**/*.tsbuildinfo
+Herllex/
+**/*.backup
+
+# Local-only project history and development artifacts
+ENTREGA_COMPANERO.md
+restaurar_bd.ps1
+back_herllex/tests/
+back_herllex/ARCHITECTURE.md
+back_herllex/PERFORMANCE_BASELINE.md
+back_herllex/README.md
+back_herllex/prepare_business_data.py
+back_herllex/finalize_business_data.py
+back_herllex/seed_client_test_users.py
+back_herllex/app/seed.py
+back_herllex/app/infrastructure/ml/models/modelo_svm_*.joblib
+back_herllex/app/infrastructure/ml/models/metadata_modelos_produccion_v1.json
+back_herllex/app/infrastructure/ml/models/README_MODELOS.txt
+back_herllex/app/infrastructure/ml/models/README_LR_V2.md
+app_Herllex/src/data/mock*.ts

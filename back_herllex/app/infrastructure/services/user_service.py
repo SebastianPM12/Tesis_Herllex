@@ -12,6 +12,7 @@ from app.infrastructure.database.repositories.catalog_repository import CatalogR
 from app.infrastructure.database.repositories.client_repository import ClientRepository
 from app.infrastructure.database.repositories.user_repository import UserRepository
 from app.infrastructure.services.auth_service import ROLE_ADMIN, ROLE_SUPERVISOR, ROLE_TECNICO, serialize_user
+from app.infrastructure.services.admin_audit_service import audit_snapshot, record_admin_change
 
 
 TEMPORARY_PASSWORD_BYTES = 18
@@ -40,7 +41,7 @@ class UserService:
             raise ResourceNotFoundError("Usuario no encontrado.")
         return serialize_user(user)
 
-    def create_user(self, payload: Mapping[str, Any]) -> dict:
+    def create_user(self, payload: Mapping[str, Any], *, actor_id: int | None = None) -> dict:
         self._ensure_unique_email(payload["correo"])
         self._validate_role_client(payload["rol_id"], payload.get("cliente_id"))
         user = User(
@@ -56,6 +57,7 @@ class UserService:
         )
         try:
             self.users.add(user)
+            record_admin_change(self.db, actor_id=actor_id, action="CREAR", entity=user)
             self.db.commit()
         except Exception:
             self.db.rollback()
@@ -63,10 +65,11 @@ class UserService:
         self.users.refresh(user)
         return serialize_user(user)
 
-    def update_user(self, user_id: int, changes: Mapping[str, Any]) -> dict:
+    def update_user(self, user_id: int, changes: Mapping[str, Any], *, actor_id: int | None = None) -> dict:
         user = self.users.get_by_id(user_id)
         if user is None:
             raise ResourceNotFoundError("Usuario no encontrado.")
+        before = audit_snapshot(user)
 
         new_role_id = changes.get("rol_id", user.rol_id)
         new_cliente_id = changes.get("cliente_id", user.cliente_id)
@@ -81,6 +84,7 @@ class UserService:
                 setattr(user, field, changes[field])
 
         try:
+            record_admin_change(self.db, actor_id=actor_id, action="ACTUALIZAR", entity=user, before=before)
             self.db.commit()
         except Exception:
             self.db.rollback()
@@ -100,6 +104,7 @@ class UserService:
         user.debe_cambiar_password = True
 
         try:
+            record_admin_change(self.db, actor_id=current_user.id, action="RESTABLECER_PASSWORD", entity=user)
             self.db.commit()
         except Exception:
             self.db.rollback()

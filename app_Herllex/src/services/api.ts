@@ -273,7 +273,6 @@ const ticketCatalogLabels: Record<string, string> = {
   RESUELTO: "Resuelto",
   CERRADO: "Cerrado",
   ERROR: "Error",
-  CONSULTA: "Consulta",
   REQUERIMIENTO: "Requerimiento",
   CONFIGURACION: "Configuración",
   MEJORA: "Mejora",
@@ -876,7 +875,8 @@ interface BackendOperationalReport {
     ticketsActivos: number;
     ticketsResueltos: number;
     ticketsCerrados: number;
-    tiempoPromedioResolucion: DashboardStats["tiempoPromedioResolucion"];
+    tiempoPromedioCierre: DashboardStats["tiempoPromedioResolucion"];
+    ratioCierre: { porcentaje: number | null; cerrados: number; total: number };
   };
   ticketsPorEstado: DashboardMetricItem[];
   ticketsPorPrioridad: DashboardMetricItem[];
@@ -916,7 +916,12 @@ export async function getOperationalReport(filters: ReportFilters = {}): Promise
       active: data.resumen.ticketsActivos,
       resolved: data.resumen.ticketsResueltos,
       closed: data.resumen.ticketsCerrados,
-      averageResolution: data.resumen.tiempoPromedioResolucion,
+      averageClosure: data.resumen.tiempoPromedioCierre,
+      closureRatio: {
+        percentage: data.resumen.ratioCierre.porcentaje,
+        closed: data.resumen.ratioCierre.cerrados,
+        total: data.resumen.ratioCierre.total,
+      },
     },
     byStatus: data.ticketsPorEstado,
     byPriority: data.ticketsPorPrioridad,
@@ -936,7 +941,6 @@ export const statusOptions: TicketStatus[] = ["Pendiente", "Asignado", "En proce
 export const priorityOptions: TicketPriority[] = ["Crítica", "Alta", "Media", "Baja"];
 export const categoryOptions: TicketCategory[] = [
   "Error",
-  "Consulta",
   "Requerimiento",
   "Configuración",
   "Mejora",

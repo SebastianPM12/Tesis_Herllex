@@ -2,29 +2,33 @@ import hashlib
 import json
 import logging
 from functools import lru_cache
-from math import isfinite
+from math import isclose, isfinite
 from pathlib import Path
 
 import joblib
 
 from app.application.exceptions import ServiceUnavailableError
-from app.application.ports.ml_prediction import LabelMargin, TicketPrediction
+from app.application.ports.ml_prediction import LabelProbability, TicketPrediction
 from app.infrastructure.config import BASE_DIR
 
 
 logger = logging.getLogger("herlles.ml")
 MODEL_DIR = BASE_DIR / "app" / "infrastructure" / "ml" / "models"
+MODEL_REPORT = "informe_reentrenamiento.json"
+MODEL_ALGORITHM = "Logistic Regression + TF-IDF"
+MODEL_VERSION = "lr-final-v2"
 EXPECTED_HASHES = {
-    "metadata_modelos_produccion_v1.json": "edd7df82fe020e6c8d5f59e10b67a7f51f61f6422151ce8c1ebfd1893a98ab8f",
-    "modelo_svm_categorizacion_produccion_v1.joblib": "5a58c90af65495711b83f35fe429f878cb0c0df3b535e0428c47ed6446a48699",
-    "modelo_svm_priorizacion_produccion_v1.joblib": "ca85d14cccc7724cea552892caac40d1c6c3f969239d3f173ad8dcdc4225aa0b",
-    "modelo_svm_asignacion_produccion_v1.joblib": "160fe590f62871f67f4d5dcc934d6cba560e861dc1f43fdf2b290e1217342647",
+    MODEL_REPORT: "9e0027e6be0a198633b61e2914a8ccbaf713e4022de0c3728990ffa292ecd6ca",
+    "modelo_lr_categorizacion_final.joblib": "f9f481ee00bfffa8bfe714d7c32a834b1dff8cbb99c46ef8ab8d9de589a6f355",
+    "modelo_lr_priorizacion_final.joblib": "23f03a66194ca911c78e180a12812911183f03aebb849107520bda7434e1a130",
+    "modelo_lr_asignacion_final.joblib": "73efaa599ee4204eec9a5430eedc0dd6835213da1b83c3c9af8abf7df6b49534",
 }
 MODEL_FILES = {
-    "categorizacion": "modelo_svm_categorizacion_produccion_v1.joblib",
-    "priorizacion": "modelo_svm_priorizacion_produccion_v1.joblib",
-    "asignacion": "modelo_svm_asignacion_produccion_v1.joblib",
+    "categorizacion": "modelo_lr_categorizacion_final.joblib",
+    "priorizacion": "modelo_lr_priorizacion_final.joblib",
+    "asignacion": "modelo_lr_asignacion_final.joblib",
 }
+MODEL_FEATURES = {"categorizacion": "texto", "priorizacion": "texto", "asignacion": "texto_asignacion"}
 
 
 def _checked_file(name: str) -> Path:
@@ -39,24 +43,43 @@ def _checked_file(name: str) -> Path:
 @lru_cache(maxsize=1)
 def _models():
     try:
-        metadata = json.loads(_checked_file("metadata_modelos_produccion_v1.json").read_text(encoding="utf-8"))
-        if metadata.get("version") != "v1":
-            raise ValueError("Version de modelos no reconocida")
-        loaded = {name: joblib.load(_checked_file(filename)) for name, filename in MODEL_FILES.items()}
-        for name, model in loaded.items():
-            expected = set(metadata["models"][name]["classes"])
-            if set(map(str, model.classes_)) != expected or not hasattr(model, "decision_function"):
+        report = json.loads(_checked_file(MODEL_REPORT).read_text(encoding="utf-8"))
+        if report.get("n_registros") != 576 or report.get("uso") != "implementacion" or report.get("evaluacion_independiente_final") is not False:
+            raise ValueError("Informe de modelos no reconocido")
+        loaded = {}
+        for name, filename in MODEL_FILES.items():
+            spec = report["modelos"][name]
+            if spec["archivo"] != filename or spec["sha256"] != EXPECTED_HASHES[filename]:
+                raise ValueError(f"Artefacto no coincide con el informe: {name}")
+            bundle = joblib.load(_checked_file(filename))
+            model = bundle["model"]
+            expected = spec["clases"]
+            if (
+                bundle["tarea"] != name
+                or bundle["feature"] != MODEL_FEATURES[name]
+                or bundle["dataset_sha256"] != report["dataset_sha256"]
+                or bundle["n_train"] != 576
+                or bundle["n_test"] != 0
+                or list(map(str, bundle["labels"])) != expected
+                or list(map(str, model.classes_)) != expected
+                or not callable(getattr(model, "predict_proba", None))
+            ):
                 raise ValueError(f"Clases o interfaz invalidas para {name}")
-        return metadata["algorithm"], metadata["version"], loaded
+            loaded[name] = model
+        return MODEL_ALGORITHM, MODEL_VERSION, loaded
     except Exception as exc:
         logger.exception("No se pudieron cargar los modelos ML controlados")
         raise ServiceUnavailableError("Los modelos de gestion automatica no estan disponibles.") from exc
 
 
-def _margins(model, text: str) -> tuple[LabelMargin, ...]:
-    values = model.decision_function([text])[0]
-    result = tuple(LabelMargin(str(label), float(value)) for label, value in zip(model.classes_, values))
-    if len(result) != len(model.classes_) or not all(isfinite(item.margin) for item in result):
+def _probabilities(model, text: str) -> tuple[LabelProbability, ...]:
+    values = model.predict_proba([text])
+    if len(values) != 1 or len(values[0]) != len(model.classes_):
+        raise ServiceUnavailableError("La prediccion automatica no produjo resultados validos.")
+    result = tuple(LabelProbability(str(label), float(value)) for label, value in zip(model.classes_, values[0]))
+    if not all(isfinite(item.probability) and 0 <= item.probability <= 1 for item in result) or not isclose(
+        sum(item.probability for item in result), 1.0, abs_tol=1e-6
+    ):
         raise ServiceUnavailableError("La prediccion automatica no produjo resultados validos.")
     return result
 
@@ -64,17 +87,19 @@ def _margins(model, text: str) -> tuple[LabelMargin, ...]:
 class JoblibTicketPredictor:
     def predict(self, *, system_name: str, title: str, description: str) -> TicketPrediction:
         algorithm, version, models = _models()
-        text = f"{title.strip()} {description.strip()}"
-        assignment_text = f"{system_name.strip()} {text}"
+        text = f"{title.strip()}. {description.strip()}"
+        assignment_text = f"{system_name.strip()}. {text}"
         try:
             category = str(models["categorizacion"].predict([text])[0])
             priority = str(models["priorizacion"].predict([text])[0])
-            category_margins = _margins(models["categorizacion"], text)
-            priority_margins = _margins(models["priorizacion"], text)
-            ranking = tuple(sorted(_margins(models["asignacion"], assignment_text), key=lambda item: item.margin, reverse=True))
-            if category not in {item.label for item in category_margins} or priority not in {item.label for item in priority_margins}:
+            category_probabilities = _probabilities(models["categorizacion"], text)
+            priority_probabilities = _probabilities(models["priorizacion"], text)
+            ranking = tuple(sorted(_probabilities(models["asignacion"], assignment_text), key=lambda item: item.probability, reverse=True))
+            if category != max(category_probabilities, key=lambda item: item.probability).label or priority != max(
+                priority_probabilities, key=lambda item: item.probability
+            ).label:
                 raise ValueError("Prediccion fuera de las clases del modelo")
-            return TicketPrediction(algorithm, version, category, priority, category_margins, priority_margins, ranking)
+            return TicketPrediction(algorithm, version, category, priority, category_probabilities, priority_probabilities, ranking)
         except ServiceUnavailableError:
             raise
         except Exception as exc:

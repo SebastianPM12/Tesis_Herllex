@@ -1,5 +1,5 @@
 import { Check, ChevronDown, Search } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { cn } from "../../utils/classNames";
 
 export interface SearchableSelectOption {
@@ -35,6 +35,7 @@ export function SearchableSelect({
 }: SearchableSelectProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const listboxId = useId();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [dropdownPosition, setDropdownPosition] = useState({ above: false, optionsHeight: 256 });
@@ -59,7 +60,10 @@ export function SearchableSelect({
     };
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key === "Escape") {
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
     };
 
     document.addEventListener("mousedown", handlePointerDown);
@@ -108,6 +112,18 @@ export function SearchableSelect({
     if (option.disabled) return;
     onChange(option.value);
     setOpen(false);
+    triggerRef.current?.focus();
+  };
+
+  const focusOption = (direction: "first" | "last" | "next" | "previous", current?: HTMLElement) => {
+    const options = Array.from(containerRef.current?.querySelectorAll<HTMLButtonElement>('[role="option"]:not([disabled])') ?? []);
+    if (!options.length) return;
+    const index = current ? options.indexOf(current as HTMLButtonElement) : -1;
+    const target = direction === "last" ? options[options.length - 1]
+      : direction === "next" ? options[(index + 1) % options.length]
+      : direction === "previous" ? options[(index - 1 + options.length) % options.length]
+      : options[0];
+    target.focus();
   };
 
   return (
@@ -117,6 +133,7 @@ export function SearchableSelect({
         type="button"
         aria-label={ariaLabel ?? placeholder}
         aria-haspopup="listbox"
+        aria-controls={listboxId}
         aria-expanded={open}
         disabled={disabled}
         onClick={() => setOpen((current) => !current)}
@@ -136,6 +153,12 @@ export function SearchableSelect({
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input
                 autoFocus
+                onKeyDown={(event) => {
+                  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                    event.preventDefault();
+                    focusOption(event.key === "ArrowDown" ? "first" : "last");
+                  }
+                }}
                 className="focus-ring h-9 w-full rounded-md border border-slate-200 bg-white pl-8 pr-3 text-sm text-slate-900 placeholder:text-slate-400"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
@@ -144,7 +167,12 @@ export function SearchableSelect({
             </div>
           </div>
 
-          <div className="overflow-y-auto p-1" role="listbox" style={{ maxHeight: dropdownPosition.optionsHeight }}>
+          <div id={listboxId} className="overflow-y-auto p-1" role="listbox" aria-label={ariaLabel ?? placeholder} style={{ maxHeight: dropdownPosition.optionsHeight }} onKeyDown={(event) => {
+            if (event.key === "ArrowDown" || event.key === "ArrowUp" || event.key === "Home" || event.key === "End") {
+              event.preventDefault();
+              focusOption(event.key === "ArrowDown" ? "next" : event.key === "ArrowUp" ? "previous" : event.key === "Home" ? "first" : "last", event.target as HTMLElement);
+            }
+          }}>
             {filteredOptions.length === 0 ? (
               <div className="px-3 py-6 text-center text-sm text-slate-500">{emptyMessage}</div>
             ) : (

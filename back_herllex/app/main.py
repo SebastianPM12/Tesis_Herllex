@@ -11,7 +11,7 @@ from app.presentation.api.error_handlers import register_exception_handlers
 from app.infrastructure.logging_config import configure_logging
 from app.presentation.api.dependencies.database import get_db
 from app.infrastructure.tickets.auto_close_scheduler import auto_close_loop
-from app.presentation.api.routers import auth, catalogs, clients, dashboard, health, notifications, reports, systems, tickets, users
+from app.presentation.api.routers import admin_audit, auth, catalogs, clients, dashboard, health, notifications, reports, systems, tickets, users
 
 
 configure_logging(settings.environment)
@@ -56,6 +56,7 @@ app.add_middleware(
 app.include_router(health.router, prefix=settings.api_prefix)
 app.include_router(auth.router, prefix=settings.api_prefix)
 app.include_router(users.router, prefix=settings.api_prefix)
+app.include_router(admin_audit.router, prefix=settings.api_prefix)
 app.include_router(clients.router, prefix=settings.api_prefix)
 app.include_router(catalogs.router, prefix=settings.api_prefix)
 app.include_router(systems.router, prefix=settings.api_prefix)

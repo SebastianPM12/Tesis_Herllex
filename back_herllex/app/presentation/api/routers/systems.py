@@ -31,10 +31,10 @@ def list_client_system_associations(
 )
 def create_client_system_association(
     payload: ClientSystemCreate,
-    _: User = Depends(require_admin),
+    current_user: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
-    return ClientSystemService(db).create_association(payload.model_dump())
+    return ClientSystemService(db).create_association(payload.model_dump(), actor_id=current_user.id)
 
 
 @router.patch(
@@ -45,10 +45,10 @@ def create_client_system_association(
 def update_client_system_association(
     association_id: int,
     payload: ClientSystemUpdate,
-    _: User = Depends(require_admin),
+    current_user: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
-    return ClientSystemService(db).update_association(association_id, payload.model_dump())
+    return ClientSystemService(db).update_association(association_id, payload.model_dump(), actor_id=current_user.id)
 
 
 @router.get("/sistemas", response_model=list[SystemRead], summary="Listar sistemas")
@@ -62,8 +62,8 @@ def list_client_systems(client_id: int, current_user: User = Depends(get_current
 
 
 @router.post("/sistemas", response_model=SystemRead, status_code=status.HTTP_201_CREATED, summary="Crear sistema")
-def create_system(payload: SystemCreate, _: User = Depends(require_admin), db: Session = Depends(get_db)):
-    return SystemService(db).create_system(payload.model_dump())
+def create_system(payload: SystemCreate, current_user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    return SystemService(db).create_system(payload.model_dump(), actor_id=current_user.id)
 
 
 @router.get("/sistemas/{system_id}", response_model=SystemRead, summary="Obtener sistema")
@@ -75,7 +75,7 @@ def get_system(system_id: int, current_user: User = Depends(get_current_user), d
 def update_system(
     system_id: int,
     payload: SystemUpdate,
-    _: User = Depends(require_admin),
+    current_user: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
-    return SystemService(db).update_system(system_id, payload.model_dump(exclude_unset=True))
+    return SystemService(db).update_system(system_id, payload.model_dump(exclude_unset=True), actor_id=current_user.id)

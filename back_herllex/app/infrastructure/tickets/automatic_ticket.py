@@ -1,10 +1,12 @@
 from collections.abc import Sequence
 from datetime import datetime
+from decimal import Decimal
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.application.analytics.definitions import TECHNICIAN_WORKLOAD_STATUSES
+from app.application.exceptions import ServiceUnavailableError
 from app.application.ports.automatic_ticket import TechnicianCandidate
 from app.application.ports.ml_prediction import TicketPrediction
 from app.domain.tickets.enums import TicketStatusName
@@ -79,6 +81,12 @@ class SqlAlchemyAutomaticTicketAdapter:
         ticket.prioridad_final_id = priority_id
         ticket.tecnico_sugerido_id = suggested_technician_id
         ticket.tecnico_asignado_id = assigned_technician_id
+        category_probability = next(
+            (item.probability for item in prediction.category_probabilities if item.label == prediction.category), None
+        )
+        if category_probability is None:
+            raise ServiceUnavailableError("La prediccion automatica no produjo una categoria valida.")
+        ticket.confianza_clasificacion = Decimal(str(category_probability)).quantize(Decimal("0.0001"))
         ticket.estado_id = assigned.id
         ticket.fecha_clasificacion = predicted_at
         ticket.fecha_asignacion = predicted_at
@@ -89,13 +97,13 @@ class SqlAlchemyAutomaticTicketAdapter:
             fecha_prediccion=predicted_at,
             margenes={
                 "modelo": prediction.algorithm,
-                "tipo": "decision_function",
-                "categoria": [{"etiqueta": item.label, "margen": item.margin} for item in prediction.category_margins],
-                "prioridad": [{"etiqueta": item.label, "margen": item.margin} for item in prediction.priority_margins],
-                "tecnicos": [{"etiqueta": item.label, "margen": item.margin} for item in prediction.technician_ranking],
+                "tipo": "predict_proba",
+                "categoria": [{"etiqueta": item.label, "probabilidad": item.probability} for item in prediction.category_probabilities],
+                "prioridad": [{"etiqueta": item.label, "probabilidad": item.probability} for item in prediction.priority_probabilities],
+                "tecnicos": [{"etiqueta": item.label, "probabilidad": item.probability} for item in prediction.technician_ranking],
                 "asignacion_inicial": {
                     "tecnico_id": assigned_technician_id,
-                    "criterio": "menor_carga_activa_luego_ranking_ml",
+                    "criterio": "ranking_ml_con_brecha_carga_1",
                     "candidatos": [
                         {"tecnico_id": item.id, "activo": item.active, "carga_activa": item.active_load}
                         for item in ranked_candidates

@@ -27,8 +27,8 @@ def list_technicians(_: User = Depends(require_supervisor_or_admin), db: Session
 
 
 @router.post("", response_model=UserRead, status_code=status.HTTP_201_CREATED, summary="Crear usuario")
-def create_user_endpoint(payload: UserCreate, _: User = Depends(require_admin), db: Session = Depends(get_db)):
-    return UserService(db).create_user(payload.model_dump())
+def create_user_endpoint(payload: UserCreate, current_user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    return UserService(db).create_user(payload.model_dump(), actor_id=current_user.id)
 
 
 @router.post("/{user_id}/restablecer-password", response_model=PasswordResetResponse, summary="Restablecer contrasena")
@@ -49,7 +49,7 @@ def get_user(user_id: int, _: User = Depends(require_admin), db: Session = Depen
 def update_user_endpoint(
     user_id: int,
     payload: UserUpdate,
-    _: User = Depends(require_admin),
+    current_user: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
-    return UserService(db).update_user(user_id, payload.model_dump(exclude_unset=True))
+    return UserService(db).update_user(user_id, payload.model_dump(exclude_unset=True), actor_id=current_user.id)

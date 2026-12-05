@@ -73,7 +73,7 @@ class CreateManagedTicket:
                 logger.error("El catalogo no contiene las etiquetas ML %s / %s", prediction.category, prediction.priority)
                 raise ServiceUnavailableError("La gestion automatica no esta disponible. Contacta a soporte.")
 
-            ranking = sorted(prediction.technician_ranking, key=lambda item: item.margin, reverse=True)
+            ranking = sorted(prediction.technician_ranking, key=lambda item: item.probability, reverse=True)
             if not ranking or len({_name_key(item.label) for item in ranking}) != len(ranking):
                 raise ServiceUnavailableError("La gestion automatica no esta disponible. Contacta a soporte.")
             candidates = self.automatic.technician_candidates()

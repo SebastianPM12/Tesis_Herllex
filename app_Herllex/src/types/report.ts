@@ -21,7 +21,12 @@ export interface ReportSummary {
   active: number;
   resolved: number;
   closed: number;
-  averageResolution: DashboardTimeMetric;
+  averageClosure: DashboardTimeMetric;
+  closureRatio: {
+    percentage: number | null;
+    closed: number;
+    total: number;
+  };
 }
 
 export interface ReportEvolutionItem {

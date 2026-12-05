@@ -243,9 +243,9 @@ export default function NewTicket() {
 
       <ConfirmDialog
         open={confirmOpen}
-        title="Registrar incidencia"
-        message="Se registrara el ticket con el sistema, titulo y descripcion ingresados."
-        confirmText="Registrar"
+        title="¿Registrar esta incidencia?"
+        message="Al registrarla, el equipo de soporte podrá atenderla. Podrás consultar su estado y las respuestas desde Tickets."
+        confirmText="Registrar incidencia"
         loading={loading}
         onCancel={() => setConfirmOpen(false)}
         onConfirm={handleConfirm}

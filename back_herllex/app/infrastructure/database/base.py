@@ -1,4 +1,5 @@
 from app.infrastructure.database.database import Base
+from app.infrastructure.database.models.admin_audit import AdminAudit
 from app.infrastructure.database.models.category import Category
 from app.infrastructure.database.models.client import Client
 from app.infrastructure.database.models.client_system import ClientSystem
@@ -17,6 +18,7 @@ from app.infrastructure.database.models.user import User
 
 __all__ = [
     "Base",
+    "AdminAudit",
     "Category",
     "Client",
     "ClientSystem",

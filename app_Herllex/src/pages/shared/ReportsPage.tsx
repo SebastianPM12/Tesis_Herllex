@@ -1,4 +1,4 @@
-import { Activity, CheckCircle2, Clock3, Filter, LifeBuoy, RotateCcw } from "lucide-react";
+import { Activity, CheckCircle2, Clock3, Filter, LifeBuoy, RotateCcw, Percent } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -150,12 +150,13 @@ export default function ReportsPage({ role }: { role: UserRole }) {
 
       {loading && !report ? <ReportSkeleton /> : report ? (
         <>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
             <StatCard title="Creados" value={report.summary.created} icon={LifeBuoy} tone="blue" />
             <StatCard title="Activos" value={report.summary.active} icon={Activity} tone="amber" />
             <StatCard title="Resueltos" value={report.summary.resolved} icon={CheckCircle2} tone="green" />
             <StatCard title="Cerrados" value={report.summary.closed} icon={CheckCircle2} tone="slate" />
-            <StatCard title="Tiempo de resolucion" value={formatDurationMinutes(report.summary.averageResolution.promedioMinutos)} icon={Clock3} tone="violet" detail={`${report.summary.averageResolution.muestras} muestras validas`} />
+            <StatCard title="Tiempo promedio de cierre" value={formatDurationMinutes(report.summary.averageClosure.promedioMinutos)} icon={Clock3} tone="violet" detail={`${report.summary.averageClosure.muestras} muestras validas`} />
+            <StatCard title="Ratio de cierre" value={report.summary.closureRatio.percentage === null ? "Sin datos" : `${report.summary.closureRatio.percentage.toLocaleString("es-PE", { maximumFractionDigits: 2 })} %`} icon={Percent} tone="green" detail={`${report.summary.closureRatio.closed} de ${report.summary.closureRatio.total} tickets`} />
           </div>
 
           <div className="mt-5 grid gap-5 xl:grid-cols-2">
@@ -238,5 +239,5 @@ function ReportTable({ role, report, onPageChange }: { role: UserRole; report: O
 }
 
 function ReportSkeleton() {
-  return <div className="space-y-5"><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">{Array.from({ length: 5 }).map((_, index) => <Skeleton key={index} className="h-28" />)}</div><div className="grid gap-5 xl:grid-cols-2"><Skeleton className="h-80" /><Skeleton className="h-80" /></div></div>;
+  return <div className="space-y-5"><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">{Array.from({ length: 6 }).map((_, index) => <Skeleton key={index} className="h-28" />)}</div><div className="grid gap-5 xl:grid-cols-2"><Skeleton className="h-80" /><Skeleton className="h-80" /></div></div>;
 }
