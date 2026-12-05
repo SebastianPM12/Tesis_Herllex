@@ -16,6 +16,8 @@ Herllex/
 ENTREGA_COMPANERO.md
 restaurar_bd.ps1
 back_herllex/tests/
+back_herllex/alembic/
+back_herllex/alembic.ini
 back_herllex/ARCHITECTURE.md
 back_herllex/PERFORMANCE_BASELINE.md
 back_herllex/README.md

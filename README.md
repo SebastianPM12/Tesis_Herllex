@@ -53,7 +53,6 @@ back_herllex/                      FastAPI + PostgreSQL
   app/application/                 Casos de uso y puertos
   app/domain/                      Entidades y reglas de negocio
   app/infrastructure/              SQLAlchemy, servicios, archivos y modelos ML
-  alembic/versions/                Cadena completa de migraciones
   requirements.txt                 Dependencias Python de ejecución
 ```
 
@@ -62,7 +61,7 @@ La dirección principal de dependencias es `presentation → application → dom
 ## Requisitos locales
 
 - Python 3.14.7 (version probada con los modelos incluidos).
-- PostgreSQL 18 y una base llamada `herlles_support`.
+- PostgreSQL 18 y una **copia completa y actualizada** de `herlles_support` con tablas, catálogos, usuarios y datos.
 - Node.js y npm.
 
 ## Backend
@@ -77,12 +76,7 @@ Copy-Item .env.example .env
 
 Configura en `.env` tu `DATABASE_URL` local, un `JWT_SECRET_KEY` privado y `FRONTEND_URL=http://localhost:5173`. Las contrasenas con caracteres reservados deben codificarse para la URL. Nunca subas `.env` a Git.
 
-Si la base esta vacia, aplica todas las migraciones; si restauraste una copia privada, el comando solo aplicara las pendientes:
-
-```powershell
-.\.venv\Scripts\python.exe -m alembic upgrade head
-.\.venv\Scripts\python.exe -m alembic current
-```
+Esta entrega está preparada para conectarse a la base de datos completa que ya tiene tu compañero. **Una base nueva o vacía no basta**: en este repositorio de ejecución no se incluyen scripts de creación o actualización del esquema. No tiene que ejecutar migraciones; solo configurar la conexión a su copia ya preparada. El esquema esperado corresponde a la revisión `20261204_0001` de la base original.
 
 Para crear un administrador local o establecerle una contrasena temporal, ejecuta ` .\.venv\Scripts\python.exe crear_admin.py `. El script pide el correo y la contrasena sin imprimirla, utiliza el rol existente `ADMINISTRADOR` y exige cambiar la contrasena al ingresar. Inicia el servidor:
 
@@ -106,19 +100,11 @@ Abre `http://localhost:5173`. `VITE_API_URL` debe apuntar a `http://127.0.0.1:80
 
 ## Datos para operar
 
-Git contiene el codigo, el esquema y los tres modelos LR activos. **No contiene cuentas ni incidencias de la base actual.** Para copiar esos datos, entrega el respaldo de PostgreSQL por separado y por un canal privado. En una base nueva, crea clientes, sistemas y sus asociaciones desde la interfaz de administrador. Antes de registrar incidencias, crea cuentas `TECNICO` activas con los nombres de las tres etiquetas indicadas en `informe_reentrenamiento.json`: Angel García, Dario Espinoza y Miguel Gutiérrez. El mapeo usa los nombres reales de las cuentas, no IDs fijos. Sin tecnicos validos, el registro del ticket se revierte.
+Git contiene el código y los tres modelos LR activos. **No contiene la base de datos ni sus archivos de evidencia**. Tu compañero debe disponer de la copia completa de PostgreSQL por separado. Configura `DATABASE_URL` con el usuario, contraseña, host y puerto de esa copia. Si existe la tabla `alembic_version`, su valor esperado es `20261204_0001`; también deben existir las siete categorías vigentes, sin `CONSULTA`.
 
-Las migraciones Alembic se conservan completas para instalar y actualizar el esquema; la ultima revision es `20261204_0001`. Los archivos de evidencia se almacenan en `back_herllex/storage/tickets` y deben respaldarse por separado cuando existan.
+La copia debe tener cuentas `TECNICO` activas con los nombres completos **Angel García, Dario Espinoza y Miguel Gutiérrez**, exactamente como figuran en `informe_reentrenamiento.json`. El sistema los identifica por nombre, no por ID fijo. Si faltan, un administrador puede crearlos desde la interfaz, siempre que ya existan los roles y catálogos. Sin técnicos válidos, el registro de tickets se revierte. Si hace falta recuperar el acceso administrador en una copia local, ejecuta `crear_admin.py` con el correo de una cuenta administradora existente; el respaldo contiene hashes, no contraseñas recuperables.
 
-### Preparación de una base nueva
-
-1. Crea `herlles_support` en PostgreSQL desde pgAdmin o la herramienta de administración que utilices. Configura `DATABASE_URL` con el usuario, contraseña, host y puerto reales de esa PC.
-2. Ejecuta `alembic upgrade head` desde `back_herllex/`. Alembic crea las tablas, los cuatro roles, los estados, prioridades y categorías. La revisión final retira la antigua categoría `CONSULTA`; no hay que editar migraciones previas.
-3. Ejecuta `crear_admin.py` para dar de alta la primera cuenta administradora. Entra en la aplicación y cambia la contraseña temporal.
-4. Desde la interfaz de administrador, crea los usuarios técnicos activos **Angel García, Dario Espinoza y Miguel Gutiérrez**, con esos nombres completos y rol `TECNICO`. Sus IDs pueden ser distintos en cada base. Crea también un supervisor, clientes, sistemas y las asociaciones cliente-sistema que necesites.
-5. Crea usuarios `CLIENTE` vinculados a su empresa. Solo entonces podrán seleccionar sus sistemas asociados y registrar incidencias.
-
-**Si se restaura un respaldo privado**, se conservan los usuarios y datos de esa copia; no vuelvas a crearlos a ciegas. Comprueba primero `alembic current` y aplica únicamente las revisiones pendientes. El respaldo de PostgreSQL contiene hashes de contraseña, no las contraseñas originales. Si hace falta recuperar el acceso administrador en una copia local, usa `crear_admin.py` con el correo de una cuenta administradora existente.
+Los archivos de evidencia se almacenan en `back_herllex/storage/tickets` y deben copiarse por separado cuando existan.
 
 ### Archivos de evidencia
 
@@ -158,8 +144,8 @@ El cierre automático se ejecuta dentro del proceso FastAPI y revisa los casos c
 ### Comprobaciones rápidas
 
 ```powershell
-# Desde back_herllex/
-.\.venv\Scripts\python.exe -m alembic current
+# Con el backend en ejecución
+Invoke-RestMethod http://127.0.0.1:8000/api/health
 
 # Desde app_Herllex/
 npm run build
@@ -170,7 +156,7 @@ npm run build
 ### Si algo falla
 
 - **«No se pudo conectar con el backend»**: revisa que Uvicorn esté activo, `VITE_API_URL` apunte al host y puerto correctos y `FRONTEND_URL` permita el origen del frontend.
-- **El backend no inicia o `/api/health` falla**: comprueba PostgreSQL, `DATABASE_URL`, dependencias instaladas y migraciones.
+- **El backend no inicia o `/api/health` falla**: comprueba PostgreSQL, `DATABASE_URL`, dependencias instaladas y que la copia de la base tenga las tablas esperadas.
 - **No se puede registrar un ticket por gestión automática**: verifica que estén los tres `.joblib` LR, `informe_reentrenamiento.json`, las siete categorías finales y una cuenta `TECNICO` activa e inequívoca por cada etiqueta del modelo. El fallo revierte la creación.
 - **Un adjunto figura pero no descarga**: revisa que se haya copiado también `storage/tickets` al restaurar la base.
 - **Una ruta del frontend funciona desde el menú pero no al recargar**: configura el servidor estático para servir `index.html` en rutas desconocidas.
