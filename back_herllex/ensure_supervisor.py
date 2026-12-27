@@ -9,7 +9,7 @@ from app.infrastructure.services.user_service import UserService
 
 
 ROLE_NAME = "SUPERVISOR_TECNICO"
-DEFAULT_EMAIL = "supervisor.tecnico@example.com"
+DEFAULT_EMAIL = "supervisor.tecnico@herlles.com"
 
 
 def ensure_supervisor() -> None:
