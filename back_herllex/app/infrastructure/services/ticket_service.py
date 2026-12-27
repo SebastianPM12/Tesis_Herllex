@@ -23,6 +23,7 @@ EVENT_CLOSED = "TICKET_CERRADO"
 EVENT_FIRST_RESPONSE = "PRIMERA_RESPUESTA"
 
 CLIENT_VISIBLE_HISTORY_EVENTS = {
+    "IMPORTACION_PRETEST",
     EVENT_TICKET_CREATED,
     EVENT_STATUS_CHANGE,
     EVENT_RESOLVED,
@@ -142,6 +143,7 @@ def serialize_ticket(
         "sistema": ticket.sistema.nombre,
         "titulo": ticket.titulo,
         "descripcion": ticket.descripcion,
+        "es_historico": ticket.es_historico,
         "categoria_predicha_id": ticket.categoria_predicha_id,
         "categoria_predicha": ticket.categoria_predicha.nombre if ticket.categoria_predicha else None,
         "categoria_final_id": ticket.categoria_final_id,

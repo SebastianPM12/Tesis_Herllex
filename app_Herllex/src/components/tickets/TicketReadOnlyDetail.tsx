@@ -100,6 +100,12 @@ export function TicketReadOnlyDetail({
   return (
     <div className={hasSidePanel ? "grid gap-6 xl:grid-cols-[minmax(0,1.6fr)_minmax(320px,0.9fr)]" : "grid gap-6"}>
       <div className="space-y-6">
+        {ticket.esHistorico ? (
+          <div className="rounded-lg border border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-950" role="note">
+            <p className="font-semibold">Registro histórico del pretest · Solo lectura</p>
+            <p className="mt-1">Los datos provienen del archivo original. La ausencia de fecha de resolución no confirma que el caso siga abierto. No participa en la carga actual ni en el cierre automático.</p>
+          </div>
+        ) : null}
         <Card>
           <CardHeader title="Informacion del ticket" description="Datos principales del caso." />
           <CardBody className="space-y-5">
@@ -164,7 +170,7 @@ export function TicketReadOnlyDetail({
           </CardBody>
         </Card>
 
-        <TicketAttachmentsPanel ticketId={ticket.id} />
+        <TicketAttachmentsPanel ticketId={ticket.id} readOnly={ticket.esHistorico} />
       </div>
 
       {hasSidePanel ? (

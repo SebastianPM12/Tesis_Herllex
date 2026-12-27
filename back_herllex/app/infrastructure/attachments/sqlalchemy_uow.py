@@ -29,6 +29,7 @@ class SqlAlchemyAttachmentUnitOfWork:
             solution=ticket.solucion,
             final_category_id=ticket.categoria_final_id,
             final_priority_id=ticket.prioridad_final_id,
+            is_historical=ticket.es_historico,
         )
 
     @staticmethod

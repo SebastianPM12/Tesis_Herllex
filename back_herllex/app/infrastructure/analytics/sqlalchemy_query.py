@@ -71,7 +71,7 @@ class SqlAlchemyAnalyticsQuery:
             .join(TicketStatus, Ticket.estado_id == TicketStatus.id)
             .outerjoin(User, Ticket.tecnico_asignado_id == User.id)
             .outerjoin(Priority, Ticket.prioridad_final_id == Priority.id)
-            .where(TicketStatus.nombre.in_(TECHNICIAN_WORKLOAD_STATUSES), Ticket.tecnico_asignado_id.is_not(None), *self._scope_conditions(scope))
+            .where(TicketStatus.nombre.in_(TECHNICIAN_WORKLOAD_STATUSES), Ticket.tecnico_asignado_id.is_not(None), Ticket.es_historico.is_(False), *self._scope_conditions(scope))
             .group_by(User.id, User.nombres, User.apellidos, TicketStatus.nombre, Priority.nombre)
         ).all()
         result: dict[int | None, dict] = {}
@@ -105,6 +105,7 @@ class SqlAlchemyAnalyticsQuery:
             .outerjoin(Priority, Ticket.prioridad_final_id == Priority.id)
             .where(
                 TicketStatus.nombre.in_(ACTIVE_STATUSES),
+                Ticket.es_historico.is_(False),
                 or_(Ticket.tecnico_asignado_id.is_(None), Priority.nombre.in_(HIGH_PRIORITIES)),
                 *self._scope_conditions(scope),
             )
@@ -122,7 +123,7 @@ class SqlAlchemyAnalyticsQuery:
         priority_rows = self.tickets.count_by_final_priority(creator_id=creator_id, technician_id=technician_id, client_id=client_id)
         active_priority_counts = dict(self.tickets.count_by_final_priority(creator_id=creator_id, technician_id=technician_id, client_id=client_id, statuses=ACTIVE_STATUSES))
         total = self.tickets.count_dashboard_tickets(creator_id=creator_id, technician_id=technician_id, client_id=client_id)
-        conditions = self._scope_conditions(scope)
+        conditions = [*self._scope_conditions(scope), Ticket.es_historico.is_(False)]
         classification = self.tickets.average_duration_minutes("fecha_clasificacion", creator_id, technician_id, client_id)
         assignment = self.tickets.average_duration_minutes("fecha_asignacion", creator_id, technician_id, client_id)
         resolution = self.tickets.average_duration_minutes("fecha_resolucion", creator_id, technician_id, client_id)

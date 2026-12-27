@@ -50,6 +50,7 @@ class SqlAlchemyAutomaticTicketAdapter:
             .join(TicketStatus, Ticket.estado_id == TicketStatus.id)
             .where(
                 Ticket.tecnico_asignado_id.is_not(None),
+                Ticket.es_historico.is_(False),
                 TicketStatus.nombre.in_(TECHNICIAN_WORKLOAD_STATUSES),
             )
             .group_by(Ticket.tecnico_asignado_id)

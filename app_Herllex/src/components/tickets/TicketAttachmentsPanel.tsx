@@ -15,10 +15,10 @@ import { Skeleton } from "../common/Skeleton";
 import { useToast } from "../common/ToastProvider";
 import { AttachmentPicker, formatBytes } from "./AttachmentPicker";
 
-export function TicketAttachmentsPanel({ ticketId }: { ticketId: string }) {
+export function TicketAttachmentsPanel({ ticketId, readOnly = false }: { ticketId: string; readOnly?: boolean }) {
   const { notify } = useToast();
   const { user } = useAuth();
-  const canUpload = user?.rol === "cliente";
+  const canUpload = user?.rol === "cliente" && !readOnly;
   const [attachments, setAttachments] = useState<TicketAttachment[]>([]);
   const [files, setFiles] = useState<File[]>([]);
   const [loading, setLoading] = useState(true);

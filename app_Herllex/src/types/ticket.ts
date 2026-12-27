@@ -65,6 +65,7 @@ export interface TicketAttachment {
 export interface TicketListItem {
   id: string;
   codigo: string;
+  esHistorico: boolean;
   clienteId: string;
   cliente: string;
   usuarioCreadorId: string;

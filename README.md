@@ -76,7 +76,7 @@ Copy-Item .env.example .env
 
 Configura en `.env` tu `DATABASE_URL` local, `FRONTEND_URL=http://localhost:5173` y un `JWT_SECRET_KEY` aleatorio de al menos 32 caracteres. El backend no arranca si falta o es débil. Puedes generarlo con `py -3.14 -c "import secrets; print(secrets.token_urlsafe(48))"` y copiar el resultado a `.env`; nunca subas ese archivo a Git. Las contraseñas con caracteres reservados deben codificarse para la URL.
 
-Esta entrega incluye `back_herllex/alembic.ini` y el historial Alembic. Si tu compañero restaura una copia completa de PostgreSQL que incluye `alembic_version`, primero debe consultar `python -m alembic current` desde `back_herllex/`; no debe volver a aplicar migraciones que ya figuren en esa copia. Para una base vacía, puede ejecutar `python -m alembic upgrade head` después de configurar `DATABASE_URL`. La revisión actual del proyecto es `20261212_0001`.
+Esta entrega incluye `back_herllex/alembic.ini` y el historial Alembic. Si tu compañero restaura una copia completa de PostgreSQL que incluye `alembic_version`, primero debe consultar `python -m alembic current` desde `back_herllex/`; no debe volver a aplicar migraciones que ya figuren en esa copia. Para una base vacía, puede ejecutar `python -m alembic upgrade head` después de configurar `DATABASE_URL`. La revisión actual del proyecto es `20261227_0001`.
 
 Para crear un administrador local o establecerle una contrasena temporal, ejecuta ` .\.venv\Scripts\python.exe crear_admin.py `. El script pide el correo y la contrasena sin imprimirla, utiliza el rol existente `ADMINISTRADOR` y exige cambiar la contrasena al ingresar. Inicia el servidor:
 
@@ -100,7 +100,15 @@ Abre `http://localhost:5173`. `VITE_API_URL` debe apuntar a `http://127.0.0.1:80
 
 ## Datos para operar
 
-Git contiene el código, los modelos activos y las migraciones Alembic. **No contiene la base de datos ni sus archivos de evidencia**. Tu compañero debe disponer de la copia completa de PostgreSQL por separado o preparar una base nueva. Configura `DATABASE_URL` con el usuario, contraseña, host y puerto. En la base local actual, `alembic_version` es `20261212_0001`; también deben existir las siete categorías vigentes, sin `CONSULTA`.
+Git contiene el código, los modelos activos y las migraciones Alembic. **No contiene la base de datos ni sus archivos de evidencia**. Tu compañero debe disponer de la copia completa de PostgreSQL por separado o preparar una base nueva. Configura `DATABASE_URL` con el usuario, contraseña, host y puerto. En la base local actual, `alembic_version` es `20261227_0001`; también deben existir las siete categorías vigentes, sin `CONSULTA`.
+
+### Pretest importado
+
+Los 576 registros de `pre-test.xlsx` están en la base local como tickets visibles de solo lectura (`PRE-2026-0001` a `PRE-2026-0576`). No se incluyen el Excel ni la base en Git. Sus 483 casos con fecha de resolución y solución figuran como RESUELTO; los 93 sin fecha figuran como ASIGNADO solo para representarlos, sin afirmar que sigan abiertos. Ninguno tiene fecha de cierre. El historial conserva el ID interno y módulo originales. No se ejecutó ML sobre ellos.
+
+Los registros del pretest no generan notificaciones, no se cierran automáticamente, no admiten cambios ni adjuntos y no cuentan como carga actual de técnicos ni en el Dashboard operativo. Reportes sí puede consultarlos mediante filtros de fecha. La prioridad mostrada procede del campo «Prioridad sugerida» del Excel; no es una predicción ML. Las tres cuentas creadoras de importación están inactivas y no representan a los autores originales, que el Excel no identifica.
+
+Para reproducir la importación en una base sin tickets, primero ejecuta `python -m alembic upgrade head` y luego, desde `back_herllex/`, ejecuta `python import_pretest.py <ruta-del-excel>` para validar sin escribir. Tras revisar el resultado, ejecuta `python import_pretest.py <ruta-del-excel> --apply --actor-id <id-admin>`. El importador exige la huella SHA-256 del archivo revisado y hace una sola transacción.
 
 La copia debe tener cuentas `TECNICO` activas con los nombres completos **Angel García, Dario Espinoza y Miguel Gutiérrez**, exactamente como figuran en `informe_reentrenamiento.json`. El sistema los identifica por nombre, no por ID fijo. Si faltan, un administrador puede crearlos desde la interfaz, siempre que ya existan los roles y catálogos. Sin técnicos válidos, el registro de tickets se revierte. Si hace falta recuperar el acceso administrador en una copia local, ejecuta `crear_admin.py` con el correo de una cuenta administradora existente; el respaldo contiene hashes, no contraseñas recuperables.
 

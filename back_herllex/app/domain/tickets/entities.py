@@ -19,6 +19,7 @@ class TicketSnapshot:
     closed_at: datetime | None = None
     final_category_id: int | None = None
     final_priority_id: int | None = None
+    is_historical: bool = False
 
 
 @dataclass(frozen=True, slots=True)

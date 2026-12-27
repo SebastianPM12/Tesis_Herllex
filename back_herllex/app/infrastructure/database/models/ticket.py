@@ -1,7 +1,7 @@
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import DateTime, ForeignKey, Numeric, String, Text, text
+from sqlalchemy import Boolean, DateTime, ForeignKey, Numeric, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.infrastructure.database.database import Base
@@ -41,6 +41,10 @@ class Ticket(Base):
     descripcion: Mapped[str] = mapped_column(
         Text,
         nullable=False,
+    )
+
+    es_historico: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
     )
 
     categoria_predicha_id: Mapped[int | None] = mapped_column(

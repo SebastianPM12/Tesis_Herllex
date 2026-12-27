@@ -128,7 +128,7 @@ class TicketRepository(BaseRepository[Ticket]):
         technician_id: int | None = None,
         client_id: int | None = None,
     ) -> list:
-        filters = []
+        filters = [Ticket.es_historico.is_(False)]
         if creator_id is not None:
             filters.append(Ticket.usuario_creador_id == creator_id)
         if technician_id is not None:

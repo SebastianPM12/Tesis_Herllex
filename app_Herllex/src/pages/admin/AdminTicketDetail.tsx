@@ -67,13 +67,13 @@ export default function AdminTicketDetail({ mode = "admin" }: { mode?: "admin" |
         <>
           <TicketReadOnlyDetail
             ticket={ticket}
-            actionPanel={<div className="space-y-6">
+            actionPanel={ticket.esHistorico ? undefined : <div className="space-y-6">
               <TicketActionsPanel ticket={ticket} role={mode} onTicketUpdate={(updated) => setTicket(updated)} />
               {mode === "admin" && user?.id === ticket.usuarioCreadorId ? (
                 <ClientTicketClosurePanel ticket={ticket} onTicketUpdate={setTicket} />
               ) : null}
             </div>}
-            onReviewMl={mode === "supervisor" && Boolean(ticket.categoriaPredichaId || ticket.prioridadSugeridaId || ticket.tecnicoSugeridoId)
+            onReviewMl={!ticket.esHistorico && mode === "supervisor" && Boolean(ticket.categoriaPredichaId || ticket.prioridadSugeridaId || ticket.tecnicoSugeridoId)
               ? () => setReviewOpen(true) : undefined}
           />
           <div className="mt-6">

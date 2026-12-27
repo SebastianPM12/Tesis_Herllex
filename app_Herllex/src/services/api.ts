@@ -184,6 +184,7 @@ export async function resetUserPassword(id: string | number): Promise<PasswordRe
 interface BackendTicket {
   id: number;
   codigo: string;
+  es_historico: boolean;
   cliente_id: number;
   cliente: string;
   usuario_creador_id: number;
@@ -382,6 +383,7 @@ function mapBackendTicket(ticket: BackendTicket): TicketDetail {
   return {
     id: String(ticket.id),
     codigo: ticket.codigo,
+    esHistorico: ticket.es_historico,
     clienteId: String(ticket.cliente_id),
     cliente: ticket.cliente,
     usuarioCreadorId: String(ticket.usuario_creador_id),

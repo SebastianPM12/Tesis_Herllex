@@ -2,7 +2,7 @@ from collections.abc import Callable
 from typing import TypeVar
 
 from app.application.ports.ticket_uow import TicketUnitOfWork
-from app.domain.exceptions import DomainResourceNotFoundError
+from app.domain.exceptions import DomainResourceNotFoundError, DomainValidationError
 from app.domain.tickets.entities import TicketSnapshot
 
 
@@ -43,6 +43,8 @@ def required_ticket(uow: TicketUnitOfWork, ticket_id: int) -> TicketSnapshot:
     ticket = uow.get_ticket(ticket_id)
     if ticket is None:
         raise DomainResourceNotFoundError("Ticket no encontrado.")
+    if ticket.is_historical:
+        raise DomainValidationError("Los tickets del pretest son de solo lectura.")
     return ticket
 
 

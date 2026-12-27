@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.infrastructure.time import utc_now
 from app.domain.tickets.entities import MlReviewSnapshot, TicketDecisionSnapshot, TicketSnapshot
+from app.domain.exceptions import DomainValidationError
 from app.domain.tickets.enums import MlReviewResult, TicketStatusName
 from app.domain.users.roles import RoleName
 from app.infrastructure.database.models.notification import Notification
@@ -53,6 +54,7 @@ class SqlAlchemyTicketUnitOfWork:
             closed_at=ticket.fecha_cierre,
             final_category_id=ticket.categoria_final_id,
             final_priority_id=ticket.prioridad_final_id,
+            is_historical=ticket.es_historico,
         )
 
     def get_ticket(self, ticket_id: int) -> TicketSnapshot | None:
@@ -60,12 +62,14 @@ class SqlAlchemyTicketUnitOfWork:
 
     def get_ticket_for_update(self, ticket_id: int) -> TicketSnapshot | None:
         ticket = self.db.scalar(select(Ticket).where(Ticket.id == ticket_id).with_for_update())
+        if ticket is not None and ticket.es_historico:
+            raise DomainValidationError("Los tickets del pretest son de solo lectura.")
         return self._snapshot(ticket) if ticket else None
 
     def resolved_ticket_ids(self) -> list[int]:
         return list(self.db.scalars(
             select(Ticket.id).join(TicketStatus, Ticket.estado_id == TicketStatus.id)
-            .where(TicketStatus.nombre == TicketStatusName.RESUELTO.value)
+            .where(TicketStatus.nombre == TicketStatusName.RESUELTO.value, Ticket.es_historico.is_(False))
         ).all())
 
     def latest_decision(self, ticket_id: int) -> TicketDecisionSnapshot | None:

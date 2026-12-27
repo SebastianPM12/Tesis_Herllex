@@ -151,6 +151,8 @@ class UploadAttachments:
         if len(command.files) > 10:
             raise DomainValidationError("Puedes adjuntar como maximo 10 archivos por operacion.")
         ticket = _authorize(self.uow, AttachmentQuery(command.actor, command.ticket_id))
+        if ticket.is_historical:
+            raise DomainValidationError("Los tickets del pretest son de solo lectura.")
         validated = [(_validate_file(file, self.rules), file) for file in command.files]
         saved_keys: list[str] = []
         records: list[AttachmentRecord] = []

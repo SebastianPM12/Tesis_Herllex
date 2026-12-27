@@ -25,6 +25,7 @@ class TicketListItem(BaseModel):
     sistema: str
     titulo: str
     descripcion: str
+    es_historico: bool
     categoria_predicha_id: int | None
     categoria_predicha: str | None
     categoria_final_id: int | None

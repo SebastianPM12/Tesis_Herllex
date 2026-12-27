@@ -84,7 +84,7 @@ export default function ClientTicketDetail() {
             showClient={false}
             showInternalDetails={false}
             showSolution={["resuelto", "cerrado"].includes(ticket.estado.trim().toLowerCase()) || Boolean(ticket.solucion?.trim())}
-            actionPanel={user?.id === ticket.usuarioCreadorId ?
+            actionPanel={!ticket.esHistorico && user?.id === ticket.usuarioCreadorId ?
               <ClientTicketClosurePanel ticket={ticket} onTicketUpdate={setTicket} />
             : undefined}
           />
