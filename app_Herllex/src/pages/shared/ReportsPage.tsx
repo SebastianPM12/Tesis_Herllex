@@ -153,10 +153,10 @@ export default function ReportsPage({ role }: { role: UserRole }) {
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
             <StatCard title="Creados" value={report.summary.created} icon={LifeBuoy} tone="blue" />
             <StatCard title="Activos" value={report.summary.active} icon={Activity} tone="amber" />
-            <StatCard title="Resueltos" value={report.summary.resolved} icon={CheckCircle2} tone="green" />
-            <StatCard title="Cerrados" value={report.summary.closed} icon={CheckCircle2} tone="slate" />
-            <StatCard title="Tiempo promedio de cierre" value={formatDurationMinutes(report.summary.averageClosure.promedioMinutos)} icon={Clock3} tone="violet" detail={`${report.summary.averageClosure.muestras} muestras validas`} />
-            <StatCard title="Ratio de cierre" value={report.summary.closureRatio.percentage === null ? "Sin datos" : `${report.summary.closureRatio.percentage.toLocaleString("es-PE", { maximumFractionDigits: 2 })} %`} icon={Percent} tone="green" detail={`${report.summary.closureRatio.closed} de ${report.summary.closureRatio.total} tickets`} />
+            <StatCard title="Estado RESUELTO" value={report.summary.resolved} icon={CheckCircle2} tone="green" />
+            <StatCard title="Estado CERRADO" value={report.summary.closed} icon={CheckCircle2} tone="slate" />
+            <StatCard title="Tiempo promedio de resolución (TPR)" value={formatDurationMinutes(report.summary.averageResolution.promedioMinutos)} icon={Clock3} tone="violet" detail={`${report.summary.averageResolution.muestras} muestras válidas`} />
+            <StatCard title="Ratio de resolución (RRI)" value={report.summary.resolutionRatio.percentage === null ? "Sin datos" : `${report.summary.resolutionRatio.percentage.toLocaleString("es-PE", { maximumFractionDigits: 2 })} %`} icon={Percent} tone="green" detail={`${report.summary.resolutionRatio.resolved} de ${report.summary.resolutionRatio.total} tickets (RESUELTO + CERRADO)`} />
           </div>
 
           <div className="mt-5 grid gap-5 xl:grid-cols-2">

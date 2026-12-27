@@ -9,6 +9,7 @@ interface ConfirmDialogProps {
   confirmText?: string;
   cancelText?: string;
   loading?: boolean;
+  aboveDrawer?: boolean;
   onCancel: () => void;
   onConfirm: () => void;
 }
@@ -20,6 +21,7 @@ export function ConfirmDialog({
   confirmText = "Confirmar",
   cancelText = "Cancelar",
   loading,
+  aboveDrawer,
   onCancel,
   onConfirm,
 }: ConfirmDialogProps) {
@@ -27,6 +29,7 @@ export function ConfirmDialog({
     <Modal
       open={open}
       title={title}
+      aboveDrawer={aboveDrawer}
       onClose={onCancel}
       footer={
         <div className="flex justify-end gap-2">

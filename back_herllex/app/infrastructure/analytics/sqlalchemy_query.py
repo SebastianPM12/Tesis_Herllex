@@ -216,28 +216,29 @@ class SqlAlchemyAnalyticsQuery:
         ).all()
         return self._metric_items(rows)
 
-    def _closure_metric(self, conditions: list) -> dict:
-        valid = [Ticket.fecha_creacion.is_not(None), Ticket.fecha_cierre.is_not(None), Ticket.estado.has(TicketStatus.nombre == CLOSED_STATUS), *conditions]
-        inconsistent = self.db.scalar(select(func.count(Ticket.id)).where(*valid, Ticket.fecha_cierre < Ticket.fecha_creacion)) or 0
+    def _resolution_metric(self, conditions: list) -> dict:
+        valid = [Ticket.fecha_creacion.is_not(None), Ticket.fecha_resolucion.is_not(None), Ticket.estado.has(TicketStatus.nombre.in_(RESOLUTION_STATUSES)), *conditions]
+        inconsistent = self.db.scalar(select(func.count(Ticket.id)).where(*valid, Ticket.fecha_resolucion < Ticket.fecha_creacion)) or 0
         if self.db.get_bind().dialect.name == "postgresql":
-            duration = func.extract("epoch", Ticket.fecha_cierre - Ticket.fecha_creacion) / 60.0
+            duration = func.extract("epoch", Ticket.fecha_resolucion - Ticket.fecha_creacion) / 60.0
         else:
-            duration = (func.julianday(Ticket.fecha_cierre) - func.julianday(Ticket.fecha_creacion)) * 1440.0
+            duration = (func.julianday(Ticket.fecha_resolucion) - func.julianday(Ticket.fecha_creacion)) * 1440.0
         average, samples = self.db.execute(
-            select(func.avg(duration), func.count(Ticket.id)).where(*valid, Ticket.fecha_cierre >= Ticket.fecha_creacion)
+            select(func.avg(duration), func.count(Ticket.id)).where(*valid, Ticket.fecha_resolucion >= Ticket.fecha_creacion)
         ).one()
         return self._time_metric((round(float(average), 2) if average is not None else None, int(samples), int(inconsistent)))
 
-    def _closure_ratio(self, conditions: list) -> dict:
+    def _resolution_ratio(self, conditions: list) -> dict:
         total = int(self.db.scalar(select(func.count(Ticket.id)).where(*conditions)) or 0)
-        closed = int(self.db.scalar(
+        resolved = int(self.db.scalar(
             select(func.count(Ticket.id)).where(
-                *conditions, Ticket.estado.has(TicketStatus.nombre == CLOSED_STATUS)
+                *conditions,
+                Ticket.estado.has(TicketStatus.nombre.in_(RESOLUTION_STATUSES)),
             )
         ) or 0)
         return {
-            "porcentaje": round(closed * 100 / total, 2) if total else None,
-            "cerrados": closed,
+            "porcentaje": round(resolved * 100 / total, 2) if total else None,
+            "resueltos": resolved,
             "total": total,
         }
 
@@ -278,8 +279,8 @@ class SqlAlchemyAnalyticsQuery:
                 "ticketsActivos": sum(status_counts.get(name, 0) for name in ACTIVE_STATUSES),
                 "ticketsResueltos": status_counts.get(RESOLVED_STATUS, 0),
                 "ticketsCerrados": status_counts.get(CLOSED_STATUS, 0),
-                "tiempoPromedioCierre": self._closure_metric(indicator_conditions),
-                "ratioCierre": self._closure_ratio(indicator_conditions),
+                "tiempoPromedioResolucion": self._resolution_metric(indicator_conditions),
+                "ratioResolucion": self._resolution_ratio(indicator_conditions),
             },
             "ticketsPorEstado": self._metric_items(status_rows),
             "ticketsPorPrioridad": self._distribution(conditions, Priority, Ticket.prioridad_final_id, Priority.nombre, "SIN DEFINIR"),

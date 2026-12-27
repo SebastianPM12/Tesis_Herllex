@@ -9,6 +9,12 @@ class LabelProbability:
 
 
 @dataclass(frozen=True, slots=True)
+class LabelMargin:
+    label: str
+    margin: float
+
+
+@dataclass(frozen=True, slots=True)
 class TicketPrediction:
     algorithm: str
     model_version: str
@@ -17,6 +23,8 @@ class TicketPrediction:
     category_probabilities: tuple[LabelProbability, ...]
     priority_probabilities: tuple[LabelProbability, ...]
     technician_ranking: tuple[LabelProbability, ...]
+    category_margins: tuple[LabelMargin, ...] = ()
+    priority_margins: tuple[LabelMargin, ...] = ()
 
 
 class TicketPredictionPort(Protocol):

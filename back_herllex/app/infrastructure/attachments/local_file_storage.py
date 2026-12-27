@@ -1,7 +1,11 @@
+import logging
 from pathlib import Path
 from uuid import uuid4
 
 from app.application.ports.file_storage import StoredFile
+
+
+logger = logging.getLogger("herlles.attachments")
 
 
 class LocalFileStorageAdapter:
@@ -19,7 +23,16 @@ class LocalFileStorageAdapter:
         storage_key = f"{ticket_id}/{internal_name}"
         path = self._path(storage_key)
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(content)
+        temp_path = path.with_name(f".{internal_name}.{uuid4().hex}.tmp")
+        try:
+            temp_path.write_bytes(content)
+            temp_path.replace(path)
+        except Exception:
+            try:
+                temp_path.unlink(missing_ok=True)
+            except OSError:
+                logger.exception("No se pudo limpiar el archivo temporal de un adjunto fallido")
+            raise
         return StoredFile(storage_key=storage_key, internal_name=internal_name)
 
     def read(self, storage_key: str) -> bytes:

@@ -10,9 +10,10 @@ interface ModalProps {
   children: React.ReactNode;
   footer?: React.ReactNode;
   onClose: () => void;
+  aboveDrawer?: boolean;
 }
 
-export function Modal({ open, title, description, children, footer, onClose }: ModalProps) {
+export function Modal({ open, title, description, children, footer, onClose, aboveDrawer = false }: ModalProps) {
   const titleId = useId();
   const descriptionId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -63,7 +64,7 @@ export function Modal({ open, title, description, children, footer, onClose }: M
   if (!open) return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-[100] flex min-h-dvh w-full items-center justify-center bg-slate-950/55 p-3 backdrop-blur-sm sm:p-4">
+    <div className={`fixed inset-0 ${aboveDrawer ? "z-[120]" : "z-[100]"} flex min-h-dvh w-full items-center justify-center bg-slate-950/55 p-3 backdrop-blur-sm sm:p-4`}>
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={description ? descriptionId : undefined} tabIndex={-1} className="flex max-h-[calc(100dvh-2rem)] min-w-0 w-full max-w-xl flex-col overflow-hidden rounded-lg bg-white shadow-2xl ring-1 ring-slate-950/10">
         <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-4 py-4 sm:px-5">
           <div className="min-w-0">

@@ -16,8 +16,6 @@ Herllex/
 ENTREGA_COMPANERO.md
 restaurar_bd.ps1
 back_herllex/tests/
-back_herllex/alembic/
-back_herllex/alembic.ini
 back_herllex/ARCHITECTURE.md
 back_herllex/PERFORMANCE_BASELINE.md
 back_herllex/README.md
@@ -26,6 +24,8 @@ back_herllex/finalize_business_data.py
 back_herllex/seed_client_test_users.py
 back_herllex/app/seed.py
 back_herllex/app/infrastructure/ml/models/modelo_svm_*.joblib
+!back_herllex/app/infrastructure/ml/models/modelo_svm_categorizacion_final.joblib
+!back_herllex/app/infrastructure/ml/models/modelo_svm_priorizacion_final.joblib
 back_herllex/app/infrastructure/ml/models/metadata_modelos_produccion_v1.json
 back_herllex/app/infrastructure/ml/models/README_MODELOS.txt
 back_herllex/app/infrastructure/ml/models/README_LR_V2.md

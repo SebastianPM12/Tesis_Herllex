@@ -5,6 +5,11 @@ const persistentTokenKey = "herlles-support-token";
 const sessionTokenKey = "herlles-support-session-token";
 
 export const authUnauthorizedEvent = "herlles-auth-unauthorized";
+export type AuthFailureReason = "expired" | "invalid";
+
+export interface AuthUnauthorizedEventDetail {
+  reason: AuthFailureReason;
+}
 
 export const apiClient = axios.create({
   baseURL: apiBaseUrl,
@@ -36,9 +41,19 @@ export function clearStoredAuthToken() {
   window.sessionStorage.removeItem(sessionTokenKey);
 }
 
+// This only chooses the message shown to the user. The backend still validates the JWT.
+function isExpiredToken(token: string): boolean {
+  try {
+    const payload = JSON.parse(window.atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))) as { exp?: unknown };
+    return typeof payload.exp === "number" && payload.exp <= Date.now() / 1000;
+  } catch {
+    return false;
+  }
+}
+
 apiClient.interceptors.request.use((config) => {
   const token = getStoredAuthToken();
-  if (token) {
+  if (token && config.url !== "/api/auth/login") {
     config.headers.Authorization = `Bearer ${token}`;
   }
   // The browser must generate the multipart boundary used by FastAPI.
@@ -51,10 +66,13 @@ apiClient.interceptors.request.use((config) => {
 apiClient.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (axios.isAxiosError(error) && error.response?.status === 401) {
-      clearStoredAuthToken();
-      if (hasBrowserStorage()) {
-        window.dispatchEvent(new Event(authUnauthorizedEvent));
+    if (axios.isAxiosError(error) && error.response?.status === 401 && error.config?.url !== "/api/auth/login") {
+      const token = getStoredAuthToken();
+      // Ignore a response from an old request after another session has started.
+      if (token && error.config?.headers?.get("Authorization") === `Bearer ${token}`) {
+        const detail: AuthUnauthorizedEventDetail = { reason: isExpiredToken(token) ? "expired" : "invalid" };
+        clearStoredAuthToken();
+        window.dispatchEvent(new CustomEvent<AuthUnauthorizedEventDetail>(authUnauthorizedEvent, { detail }));
       }
     }
     return Promise.reject(error);

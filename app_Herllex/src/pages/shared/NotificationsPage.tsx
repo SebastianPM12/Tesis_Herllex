@@ -33,6 +33,11 @@ const roleBase = {
 };
 
 const pageSize = 10;
+const notificationTypeLabels: Record<string, string> = {
+  TICKET_ASIGNADO: "Asignación",
+  TICKET_REASIGNADO: "Reasignación",
+  CIERRE_AUTOMATICO: "Cierre automático",
+};
 
 export default function NotificationsPage() {
   const { user } = useAuth();
@@ -44,14 +49,17 @@ export default function NotificationsPage() {
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const loadNotifications = useCallback(() => {
-    if (!user) return;
-    setLoading(true);
-    setErrorMessage(null);
+  const loadNotifications = useCallback((silent = false) => {
+    if (!user) {
+      setNotifications([]);
+      setLoading(false);
+      return;
+    }
+    if (!silent) setLoading(true);
     getNotifications()
-      .then(setNotifications)
+      .then((items) => { setNotifications(items); setErrorMessage(null); })
       .catch((error) => setErrorMessage(getApiErrorMessage(error, "No se pudieron cargar las notificaciones.")))
-      .finally(() => setLoading(false));
+      .finally(() => { if (!silent) setLoading(false); });
   }, [user]);
 
   useEffect(() => {
@@ -60,8 +68,16 @@ export default function NotificationsPage() {
 
   useEffect(() => {
     if (!user || typeof window === "undefined") return;
-    window.addEventListener(notificationsChangedEvent, loadNotifications);
-    return () => window.removeEventListener(notificationsChangedEvent, loadNotifications);
+    const refresh = () => loadNotifications(true);
+    const refreshWhenVisible = () => { if (document.visibilityState === "visible") refresh(); };
+    window.addEventListener(notificationsChangedEvent, refresh);
+    document.addEventListener("visibilitychange", refreshWhenVisible);
+    const timer = window.setInterval(refreshWhenVisible, 60_000);
+    return () => {
+      window.removeEventListener(notificationsChangedEvent, refresh);
+      document.removeEventListener("visibilitychange", refreshWhenVisible);
+      window.clearInterval(timer);
+    };
   }, [loadNotifications, user]);
 
   const filtered = useMemo(() => {
@@ -108,7 +124,7 @@ export default function NotificationsPage() {
     }
   };
 
-  if (errorMessage) return <ErrorState message={errorMessage} onRetry={loadNotifications} />;
+  if (errorMessage) return <ErrorState message={errorMessage} onRetry={() => loadNotifications()} />;
 
   return (
     <div>
@@ -161,7 +177,7 @@ export default function NotificationsPage() {
                     <div className="flex flex-wrap items-center gap-2">
                       <h2 className="font-semibold text-slate-950">{notification.titulo}</h2>
                       <Badge tone={notification.leida ? "slate" : "blue"}>{notification.leida ? "Leida" : "No leida"}</Badge>
-                      <Badge tone="violet">{notification.tipo}</Badge>
+                      <Badge tone="violet">{notificationTypeLabels[notification.tipo] ?? notification.tipo.replace(/_/g, " ")}</Badge>
                     </div>
                     <p className="mt-2 text-sm leading-6 text-slate-600">{notification.mensaje}</p>
                     <p className="mt-1 text-xs text-slate-400">{formatDate(notification.fechaCreacion)}</p>

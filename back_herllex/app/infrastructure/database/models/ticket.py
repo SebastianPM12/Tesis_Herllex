@@ -68,11 +68,6 @@ class Ticket(Base):
         nullable=True,
     )
 
-    area_sugerida: Mapped[str | None] = mapped_column(
-        String(100),
-        nullable=True,
-    )
-
     tecnico_asignado_id: Mapped[int | None] = mapped_column(
         ForeignKey("usuarios.id"),
         nullable=True,

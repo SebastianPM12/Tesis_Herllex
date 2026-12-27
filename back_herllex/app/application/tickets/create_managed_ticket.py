@@ -8,7 +8,7 @@ from app.application.ports.automatic_ticket import AutomaticTicketPort, Technici
 from app.application.ports.ml_prediction import TicketPredictionPort
 from app.application.ports.ticket_uow import TicketUnitOfWork
 from app.application.tickets.commands import CreateTicketCommand
-from app.application.tickets.common import run_transaction
+from app.application.tickets.common import notify_technician_assignment, run_transaction
 from app.domain.exceptions import DomainResourceNotFoundError, DomainValidationError
 from app.domain.tickets.enums import TicketStatusName
 from app.domain.tickets.policies import ensure_can_create_ticket
@@ -117,8 +117,12 @@ class CreateManagedTicket:
                 ticket.id, None, "CAMBIO_ESTADO", "Estado cambiado de PENDIENTE a ASIGNADO.",
                 TicketStatusName.PENDIENTE.value, TicketStatusName.ASIGNADO.value,
             )
-            self.uow.add_notification(
-                selected.id, "TICKET_ASIGNADO", "Nuevo ticket asignado", f"Se te asigno el ticket {ticket.codigo}.", ticket.id
+            notify_technician_assignment(
+                self.uow,
+                ticket_id=ticket.id,
+                ticket_code=ticket.codigo,
+                previous_technician_id=None,
+                new_technician_id=selected.id,
             )
             for admin_id in self.uow.active_admin_ids():
                 if admin_id != command.actor.id:

@@ -5,6 +5,9 @@ import { cn } from "../../utils/classNames";
 interface PageHeaderProps {
   title: string;
   description?: string;
+  eyebrow?: React.ReactNode;
+  icon?: LucideIcon;
+  tone?: HeaderTone;
   action?: React.ReactNode;
 }
 
@@ -68,8 +71,10 @@ function getHeaderStyle(title: string): HeaderStyle {
   return { icon: LayoutDashboard, tone: "blue" };
 }
 
-export function PageHeader({ title, description, action }: PageHeaderProps) {
-  const { icon: Icon, tone } = getHeaderStyle(title);
+export function PageHeader({ title, description, eyebrow, icon: iconOverride, tone: toneOverride, action }: PageHeaderProps) {
+  const { icon: defaultIcon, tone: defaultTone } = getHeaderStyle(title);
+  const Icon = iconOverride ?? defaultIcon;
+  const tone = toneOverride ?? defaultTone;
   const classes = toneClasses[tone];
 
   return (
@@ -82,6 +87,7 @@ export function PageHeader({ title, description, action }: PageHeaderProps) {
 
           <div className="min-w-0 flex-1">
             <div className={cn("mb-3 h-1 w-12 rounded-full", classes.rail)} />
+            {eyebrow ? <div className="mb-2 flex flex-wrap items-center gap-2">{eyebrow}</div> : null}
             <h1 className="break-words text-[26px] font-semibold leading-tight text-slate-950">{title}</h1>
             {description ? <p className={cn("mt-3 max-w-4xl border-l-2 pl-3 text-sm leading-6 text-slate-600", classes.description)}>{description}</p> : null}
           </div>

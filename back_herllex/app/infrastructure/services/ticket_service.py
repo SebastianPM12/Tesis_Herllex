@@ -29,7 +29,9 @@ CLIENT_VISIBLE_HISTORY_EVENTS = {
     EVENT_CLOSED,
     EVENT_FIRST_RESPONSE,
     "CLIENTE_NO_CONFORME",
+    "ADMIN_NO_CONFORME",
     "CONFORMIDAD_CORREGIDA",
+    "SOLUCION_REGISTRADA",
     "CIERRE_AUTOMATICO",
 }
 
@@ -149,7 +151,6 @@ def serialize_ticket(
         "prioridad_sugerida": ticket.prioridad_sugerida.nombre if ticket.prioridad_sugerida else None,
         "prioridad_final_id": ticket.prioridad_final_id,
         "prioridad_final": ticket.prioridad_final.nombre if ticket.prioridad_final else None,
-        "area_sugerida": ticket.area_sugerida,
         "tecnico_asignado_id": ticket.tecnico_asignado_id,
         "tecnico": user_full_name(ticket.tecnico) if ticket.tecnico else None,
         "tecnico_sugerido_id": ticket.tecnico_sugerido_id,
@@ -171,7 +172,7 @@ def serialize_ticket(
         data["conformidad_corregible_hasta"] = (
             latest.fecha + timedelta(hours=24)
             if ticket.estado.nombre == "CERRADO" and latest and latest.decision == "CONFORME" and ticket.fecha_cierre == latest.fecha
-            and current_user and latest.usuario_id == current_user.id else None
+            and current_user and role_name(current_user) in {ROLE_CLIENTE, RoleName.ADMINISTRADOR.value} and latest.usuario_id == current_user.id else None
         )
     return data
 

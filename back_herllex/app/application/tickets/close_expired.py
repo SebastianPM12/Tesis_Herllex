@@ -22,10 +22,12 @@ class CloseExpiredResolvedTickets:
                 self.uow.add_decision(ticket.id, None, "CIERRE_AUTOMATICO", None, now)
                 self.uow.change_status(ticket.id, TicketStatusName.CERRADO.value, now)
                 self.uow.add_history(ticket.id, None, "CIERRE_AUTOMATICO", "Ticket cerrado automaticamente tras siete dias habiles sin respuesta.", "RESUELTO", "CERRADO")
+                title = "Cierre automático de ticket"
+                message = f"El ticket {ticket.codigo} se cerró automáticamente porque venció el plazo de respuesta."
                 for recipient_id in customer_recipients(self.uow, ticket):
-                    self.uow.add_notification(recipient_id, "CIERRE_AUTOMATICO", "Ticket cerrado", f"El ticket {ticket.codigo} se cerro por falta de respuesta.", ticket.id)
+                    self.uow.add_notification(recipient_id, "CIERRE_AUTOMATICO", title, message, ticket.id)
                 if ticket.assigned_technician_id is not None:
-                    self.uow.add_notification(ticket.assigned_technician_id, "CIERRE_AUTOMATICO", "Ticket cerrado", f"El ticket {ticket.codigo} se cerro por falta de respuesta.", ticket.id)
+                    self.uow.add_notification(ticket.assigned_technician_id, "CIERRE_AUTOMATICO", title, message, ticket.id)
                 return True
 
             if run_transaction(self.uow, close_one):

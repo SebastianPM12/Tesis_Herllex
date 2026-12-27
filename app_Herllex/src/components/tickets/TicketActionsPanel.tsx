@@ -64,11 +64,15 @@ function allowedAdminStatusNames(currentStatusName: string, hasAssignedTechnicia
   return candidates.filter((status) => status !== currentStatusName);
 }
 
+function resolutionDraft(ticket: TicketDetail) {
+  return normalizeStatusName(ticket.estado) === STATUS_IN_PROGRESS ? "" : ticket.solucion ?? "";
+}
+
 export function TicketActionsPanel({ ticket, role, onTicketUpdate }: TicketActionsPanelProps) {
   const { notify } = useToast();
   const [statuses, setStatuses] = useState<TicketCatalogOption[]>([]);
   const [statusId, setStatusId] = useState("");
-  const [solution, setSolution] = useState(ticket.solucion ?? "");
+  const [solution, setSolution] = useState(resolutionDraft(ticket));
   const [solutionError, setSolutionError] = useState<string | null>(null);
   const [loadingOptions, setLoadingOptions] = useState(true);
   const [optionsError, setOptionsError] = useState<string | null>(null);
@@ -107,7 +111,7 @@ export function TicketActionsPanel({ ticket, role, onTicketUpdate }: TicketActio
 
   useEffect(() => {
     setStatusId("");
-    setSolution(ticket.solucion ?? "");
+    setSolution(resolutionDraft(ticket));
     setSolutionError(null);
     setConfirmAction(null);
   }, [ticket]);
@@ -138,7 +142,7 @@ export function TicketActionsPanel({ ticket, role, onTicketUpdate }: TicketActio
   const resetDraft = (key: ActionKey) => {
     if (key === "status") setStatusId("");
     if (key === "resolution") {
-      setSolution(ticket.solucion ?? "");
+      setSolution(resolutionDraft(ticket));
       setSolutionError(null);
     }
   };
@@ -151,7 +155,7 @@ export function TicketActionsPanel({ ticket, role, onTicketUpdate }: TicketActio
       const updated = await action();
       onTicketUpdate(updated);
       setStatusId("");
-      setSolution(updated.solucion ?? "");
+      setSolution(resolutionDraft(updated));
       notify({ type: "success", title: successTitle, message: `${updated.codigo} actualizado.` });
       return true;
     } catch (error) {

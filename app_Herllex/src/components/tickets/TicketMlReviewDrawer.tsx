@@ -10,6 +10,7 @@ import type { User } from "../../types/user";
 import { formatDate } from "../../utils/formatters";
 import { Badge } from "../common/Badge";
 import { Button } from "../common/Button";
+import { ConfirmDialog } from "../common/ConfirmDialog";
 import { SearchableSelect } from "../common/SearchableSelect";
 import { useToast } from "../common/ToastProvider";
 
@@ -24,6 +25,7 @@ export function TicketMlReviewDrawer({ ticket, onClose, onTicketUpdate, onReview
   const { notify } = useToast();
   const panelRef = useRef<HTMLElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
+  const confirmationOpenRef = useRef(false);
   const [categories, setCategories] = useState<TicketCatalogOption[]>([]);
   const [priorities, setPriorities] = useState<TicketCatalogOption[]>([]);
   const [technicians, setTechnicians] = useState<User[]>([]);
@@ -34,6 +36,8 @@ export function TicketMlReviewDrawer({ ticket, onClose, onTicketUpdate, onReview
   const [technicianId, setTechnicianId] = useState(ticket.tecnicoAsignadoId ?? "");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [confirmationOpen, setConfirmationOpen] = useState(false);
+  confirmationOpenRef.current = confirmationOpen;
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -43,6 +47,7 @@ export function TicketMlReviewDrawer({ ticket, onClose, onTicketUpdate, onReview
     closeRef.current?.focus();
 
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (confirmationOpenRef.current) return;
       if (event.key === "Escape") {
         if (panelRef.current?.querySelector('[aria-haspopup="listbox"][aria-expanded="true"]')) return;
         event.preventDefault();
@@ -106,7 +111,10 @@ export function TicketMlReviewDrawer({ ticket, onClose, onTicketUpdate, onReview
   const latestReview = reviews.at(-1) ?? null;
 
   const submit = async () => {
-    if (!canSubmit) return;
+    if (!canSubmit) {
+      setConfirmationOpen(false);
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
@@ -124,6 +132,7 @@ export function TicketMlReviewDrawer({ ticket, onClose, onTicketUpdate, onReview
       setError(getApiErrorMessage(cause, "No se pudo guardar la revision ML."));
     } finally {
       setSaving(false);
+      setConfirmationOpen(false);
     }
   };
 
@@ -206,12 +215,22 @@ export function TicketMlReviewDrawer({ ticket, onClose, onTicketUpdate, onReview
             <Button type="button" className="w-full sm:w-auto" icon={<Pencil className="h-4 w-4" />} onClick={() => setEditable(true)}>Editar decision</Button>
           ) : null}
           {editable ? (
-            <Button type="button" className="w-full sm:w-auto" icon={corrected ? <Save className="h-4 w-4" /> : <CheckCircle2 className="h-4 w-4" />} loading={saving} disabled={!canSubmit} onClick={() => void submit()}>
+            <Button type="button" className="w-full sm:w-auto" icon={corrected ? <Save className="h-4 w-4" /> : <CheckCircle2 className="h-4 w-4" />} loading={saving} disabled={!canSubmit} onClick={() => { if (corrected) void submit(); else setConfirmationOpen(true); }}>
               {corrected ? "Guardar correcciones" : "Validar decision"}
             </Button>
           ) : null}
         </footer>
       </aside>
+      <ConfirmDialog
+        open={confirmationOpen}
+        title="Validar decisión automática"
+        message={`¿Estás seguro de validar la decisión del ticket ${ticket.codigo}? Se registrarán los valores finales actuales sin cambios en el historial de revisiones.`}
+        confirmText="Sí, validar decisión"
+        loading={saving}
+        aboveDrawer
+        onCancel={() => { if (!saving) setConfirmationOpen(false); }}
+        onConfirm={() => void submit()}
+      />
     </div>,
     document.body,
   );

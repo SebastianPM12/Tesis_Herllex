@@ -30,18 +30,18 @@ export function NotificationsDropdown() {
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const loadNotifications = useCallback(() => {
+  const loadNotifications = useCallback((silent = false) => {
     if (!user) {
       setNotifications([]);
+      setLoading(false);
       return;
     }
 
-    setLoading(true);
-    setErrorMessage(null);
+    if (!silent) setLoading(true);
     getNotifications()
-      .then(setNotifications)
+      .then((items) => { setNotifications(items); setErrorMessage(null); })
       .catch((error) => setErrorMessage(getApiErrorMessage(error, "No se pudieron cargar las notificaciones.")))
-      .finally(() => setLoading(false));
+      .finally(() => { if (!silent) setLoading(false); });
   }, [user]);
 
   useEffect(() => {
@@ -50,17 +50,14 @@ export function NotificationsDropdown() {
 
   useEffect(() => {
     if (!user || typeof window === "undefined") return;
-    window.addEventListener(notificationsChangedEvent, loadNotifications);
-    const onVisible = () => {
-      if (document.visibilityState === "visible") loadNotifications();
-    };
-    document.addEventListener("visibilitychange", onVisible);
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === "visible") loadNotifications();
-    }, 60_000);
+    const refresh = () => loadNotifications(true);
+    const refreshWhenVisible = () => { if (document.visibilityState === "visible") refresh(); };
+    window.addEventListener(notificationsChangedEvent, refresh);
+    document.addEventListener("visibilitychange", refreshWhenVisible);
+    const timer = window.setInterval(refreshWhenVisible, 60_000);
     return () => {
-      window.removeEventListener(notificationsChangedEvent, loadNotifications);
-      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener(notificationsChangedEvent, refresh);
+      document.removeEventListener("visibilitychange", refreshWhenVisible);
       window.clearInterval(timer);
     };
   }, [loadNotifications, user]);

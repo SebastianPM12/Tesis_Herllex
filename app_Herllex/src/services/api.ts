@@ -201,7 +201,6 @@ interface BackendTicket {
   prioridad_sugerida: string | null;
   prioridad_final_id: number | null;
   prioridad_final: string | null;
-  area_sugerida: string | null;
   tecnico_asignado_id: number | null;
   tecnico: string | null;
   tecnico_sugerido_id: number | null;
@@ -217,6 +216,7 @@ interface BackendTicket {
   fecha_cierre: string | null;
   fecha_actualizacion: string;
   conformidad_corregible_hasta?: string | null;
+  historial?: BackendTicketHistory[];
 }
 
 interface BackendCategory {
@@ -399,7 +399,6 @@ function mapBackendTicket(ticket: BackendTicket): TicketDetail {
     prioridadSugerida: formatCatalogValue(ticket.prioridad_sugerida),
     prioridadFinalId: stringId(ticket.prioridad_final_id),
     prioridadFinal: formatCatalogValue(ticket.prioridad_final),
-    areaSugerida: ticket.area_sugerida,
     tecnicoAsignadoId: tecnicoId,
     tecnico,
     tecnicoSugeridoId: stringId(ticket.tecnico_sugerido_id),
@@ -417,6 +416,7 @@ function mapBackendTicket(ticket: BackendTicket): TicketDetail {
     fechaCierre: ticket.fecha_cierre,
     fechaUltimaActualizacion: ticket.fecha_actualizacion,
     conformidadCorregibleHasta: ticket.conformidad_corregible_hasta ?? null,
+    historial: sortByDateAsc((ticket.historial ?? []).map(mapBackendTicketHistory)),
   };
 }
 
@@ -875,8 +875,8 @@ interface BackendOperationalReport {
     ticketsActivos: number;
     ticketsResueltos: number;
     ticketsCerrados: number;
-    tiempoPromedioCierre: DashboardStats["tiempoPromedioResolucion"];
-    ratioCierre: { porcentaje: number | null; cerrados: number; total: number };
+    tiempoPromedioResolucion: DashboardStats["tiempoPromedioResolucion"];
+    ratioResolucion: { porcentaje: number | null; resueltos: number; total: number };
   };
   ticketsPorEstado: DashboardMetricItem[];
   ticketsPorPrioridad: DashboardMetricItem[];
@@ -916,11 +916,11 @@ export async function getOperationalReport(filters: ReportFilters = {}): Promise
       active: data.resumen.ticketsActivos,
       resolved: data.resumen.ticketsResueltos,
       closed: data.resumen.ticketsCerrados,
-      averageClosure: data.resumen.tiempoPromedioCierre,
-      closureRatio: {
-        percentage: data.resumen.ratioCierre.porcentaje,
-        closed: data.resumen.ratioCierre.cerrados,
-        total: data.resumen.ratioCierre.total,
+      averageResolution: data.resumen.tiempoPromedioResolucion,
+      resolutionRatio: {
+        percentage: data.resumen.ratioResolucion.porcentaje,
+        resolved: data.resumen.ratioResolucion.resueltos,
+        total: data.resumen.ratioResolucion.total,
       },
     },
     byStatus: data.ticketsPorEstado,

@@ -32,9 +32,9 @@ def record_admin_change(
     after: dict | None = None,
 ) -> None:
     if actor_id is None:
-        return  # Data imports and isolated service calls have no authenticated administrator.
+        return  # Data imports and isolated service calls have no authenticated actor.
     db.flush()  # Obtain the new entity ID; both records commit or roll back together.
-    if after is None and action != "RESTABLECER_PASSWORD":
+    if after is None and action not in {"RESTABLECER_PASSWORD", "CAMBIAR_PASSWORD"}:
         after = audit_snapshot(entity)
     if action == "ACTUALIZAR" and before == after:
         return

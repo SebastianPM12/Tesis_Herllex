@@ -1,6 +1,6 @@
 from app.application.ports.ticket_uow import TicketUnitOfWork
 from app.application.tickets.commands import AssignTechnicianCommand, ReviewMlDecisionCommand
-from app.application.tickets.common import required_ticket, run_transaction
+from app.application.tickets.common import notify_technician_assignment, required_ticket, run_transaction
 from app.application.tickets.review_ml_decision import ReviewMlDecision
 from app.domain.exceptions import DomainValidationError
 from app.domain.tickets.enums import TicketStatusName
@@ -51,12 +51,12 @@ class AssignTechnician:
                     old_name,
                     new_name,
                 )
-                self.uow.add_notification(
-                    command.technician_id,
-                    "TICKET_ASIGNADO",
-                    "Nueva incidencia asignada",
-                    f"Se te asigno el ticket {ticket.codigo}.",
-                    ticket.id,
+                notify_technician_assignment(
+                    self.uow,
+                    ticket_id=ticket.id,
+                    ticket_code=ticket.codigo,
+                    previous_technician_id=ticket.assigned_technician_id,
+                    new_technician_id=command.technician_id,
                 )
             if status_will_change:
                 self.uow.add_history(

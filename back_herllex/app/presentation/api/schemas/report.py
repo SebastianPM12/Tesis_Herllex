@@ -10,9 +10,9 @@ class EvolutionItem(BaseModel):
     resueltos: int
 
 
-class ClosureRatio(BaseModel):
+class ResolutionRatio(BaseModel):
     porcentaje: float | None
-    cerrados: int
+    resueltos: int
     total: int
 
 
@@ -21,8 +21,8 @@ class ReportSummary(BaseModel):
     ticketsActivos: int
     ticketsResueltos: int
     ticketsCerrados: int
-    tiempoPromedioCierre: TimeMetric
-    ratioCierre: ClosureRatio
+    tiempoPromedioResolucion: TimeMetric
+    ratioResolucion: ResolutionRatio
 
 
 class ReportResponse(BaseModel):

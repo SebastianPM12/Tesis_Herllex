@@ -1,6 +1,6 @@
 from app.application.ports.ticket_uow import TicketUnitOfWork
 from app.application.tickets.commands import ReviewMlDecisionCommand
-from app.application.tickets.common import required_ticket, run_transaction
+from app.application.tickets.common import notify_technician_assignment, required_ticket, run_transaction
 from app.domain.exceptions import DomainResourceNotFoundError, DomainValidationError
 from app.domain.tickets.enums import MlReviewResult, TicketStatusName
 from app.domain.tickets.policies import ensure_can_supervise_ticket
@@ -41,9 +41,12 @@ class ReviewMlDecision:
             if changes[2]:
                 old, new = self.uow.assign_technician(ticket.id, command.technician_id, reviewed_at)
                 self.uow.add_history(ticket.id, command.actor.id, "ASIGNACION_TECNICO", "Tecnico reasignado durante revision ML.", old, new)
-                self.uow.add_notification(
-                    command.technician_id, "TICKET_ASIGNADO", "Nueva incidencia asignada",
-                    f"Se te asigno el ticket {ticket.codigo}.", ticket.id,
+                notify_technician_assignment(
+                    self.uow,
+                    ticket_id=ticket.id,
+                    ticket_code=ticket.codigo,
+                    previous_technician_id=ticket.assigned_technician_id,
+                    new_technician_id=command.technician_id,
                 )
             if ticket.status is TicketStatusName.PENDIENTE and changes[2]:
                 self.uow.change_status(ticket.id, TicketStatusName.ASIGNADO.value, reviewed_at)

@@ -8,6 +8,7 @@ from app.application.exceptions import AuthenticationError, BusinessRuleError, C
 from app.infrastructure.security import create_access_token, get_password_hash, verify_password
 from app.infrastructure.database.models.user import User
 from app.infrastructure.database.repositories.user_repository import UserRepository
+from app.infrastructure.services.admin_audit_service import audit_snapshot, record_admin_change
 from app.domain.users.roles import RoleName
 
 
@@ -63,6 +64,7 @@ class AuthService:
         return {"access_token": token, "token_type": "bearer", "user": serialize_user(user)}
 
     def update_current_user(self, current_user: User, changes: Mapping[str, Any]) -> dict:
+        before = audit_snapshot(current_user)
 
         if "correo" in changes and changes["correo"] is not None:
             correo = str(changes["correo"]).strip().lower()
@@ -78,6 +80,7 @@ class AuthService:
             current_user.telefono = changes["telefono"].strip() if changes["telefono"] else None
 
         try:
+            record_admin_change(self.db, actor_id=current_user.id, action="ACTUALIZAR", entity=current_user, before=before)
             self.db.commit()
         except Exception:
             self.db.rollback()
@@ -98,6 +101,7 @@ class AuthService:
         current_user.password_hash = get_password_hash(payload["contrasena_nueva"])
 
         try:
+            record_admin_change(self.db, actor_id=current_user.id, action="CAMBIAR_PASSWORD", entity=current_user)
             self.db.commit()
         except Exception:
             self.db.rollback()
@@ -116,6 +120,7 @@ class AuthService:
         current_user.debe_cambiar_password = False
 
         try:
+            record_admin_change(self.db, actor_id=current_user.id, action="CAMBIAR_PASSWORD", entity=current_user)
             self.db.commit()
         except Exception:
             self.db.rollback()

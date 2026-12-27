@@ -16,7 +16,7 @@ const dashboardByRole: Record<UserRole, string> = {
 };
 
 export default function Login() {
-  const { login, user, isLoading } = useAuth();
+  const { login, user, isLoading, sessionEndReason } = useAuth();
   const { notify } = useToast();
   const navigate = useNavigate();
   const [correo, setCorreo] = useState("");
@@ -96,6 +96,14 @@ export default function Login() {
           <div className="mx-auto max-w-md">
             <h2 className="text-2xl font-semibold text-slate-950">Iniciar sesion</h2>
             <p className="mt-2 text-sm text-slate-500">Ingresa tus credenciales para acceder al panel correspondiente.</p>
+
+            {sessionEndReason && (
+              <div role="alert" className="mt-5 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                {sessionEndReason === "expired"
+                  ? "Tu sesión expiró. Inicia sesión nuevamente para continuar."
+                  : "Tu sesión terminó. Inicia sesión nuevamente para continuar."}
+              </div>
+            )}
 
             <form className="mt-8 space-y-5" onSubmit={handleSubmit}>
               <FormField label="Correo electronico" error={errors.correo}>

@@ -29,8 +29,8 @@ function formatValue(value: string | number | boolean | null | undefined) {
 }
 
 function EntryChanges({ entry }: { entry: AdminAuditEntry }) {
-  if (entry.accion === "RESTABLECER_PASSWORD") {
-    return <p className="text-xs text-slate-500">Se restableció la contraseña. La clave y su hash no se registran aquí.</p>;
+  if (entry.accion === "RESTABLECER_PASSWORD" || entry.accion === "CAMBIAR_PASSWORD") {
+    return <p className="text-xs text-slate-500">{entry.accion === "CAMBIAR_PASSWORD" ? "Se cambió la contraseña." : "Se restableció la contraseña."} La clave y su hash no se registran aquí.</p>;
   }
   const changed = Object.keys(entry.despues ?? {}).filter((key) => entry.antes === null || entry.antes[key] !== entry.despues?.[key]);
   if (!changed.length) return <p className="text-xs text-slate-500">Sin cambios en los campos registrados.</p>;
@@ -75,7 +75,7 @@ export default function AdminAudit() {
 
   return (
     <div className="min-w-0">
-      <PageHeader title="Auditoría administrativa" description="Consulta quién realizó cambios en usuarios, clientes, sistemas y asociaciones." />
+      <PageHeader title="Auditoría de cuentas y administración" description="Consulta quién cambió datos de cuentas, clientes, sistemas y asociaciones." />
       <Card>
         <CardHeader title="Registro de cambios" description="Los eventos se muestran del más reciente al más antiguo." action={
           <Button type="button" variant="secondary" icon={<RefreshCw className="h-4 w-4" />} onClick={() => { load(); }}>Actualizar</Button>
@@ -95,7 +95,7 @@ export default function AdminAudit() {
               {result.items.map((entry) => (
                 <li key={entry.id} className="min-w-0 rounded-lg border border-slate-200 p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-sm font-semibold text-slate-900">{entry.accion === "CREAR" ? "Creó" : entry.accion === "ACTUALIZAR" ? "Actualizó" : "Restableció contraseña de"} {resourceNames[entry.recurso].toLowerCase()} #{entry.recurso_id}</p>
+                    <p className="text-sm font-semibold text-slate-900">{entry.accion === "CREAR" ? "Creó" : entry.accion === "ACTUALIZAR" ? "Actualizó" : entry.accion === "CAMBIAR_PASSWORD" ? "Cambió la contraseña de" : "Restableció contraseña de"} {resourceNames[entry.recurso].toLowerCase()} #{entry.recurso_id}</p>
                     <time className="text-xs text-slate-500" dateTime={entry.fecha}>{formatDate(entry.fecha)}</time>
                   </div>
                   <p className="mb-3 mt-1 text-xs text-slate-500">Por {entry.actor_nombre}</p>

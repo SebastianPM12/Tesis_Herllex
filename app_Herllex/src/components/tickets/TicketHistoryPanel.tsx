@@ -15,6 +15,9 @@ interface TicketHistoryPanelProps {
 }
 
 function formatChange(item: TicketHistoryItem) {
+  if (item.tipoEventoCodigo === "SOLUCION_REGISTRADA" && item.valorNuevo) {
+    return `Solucion propuesta: ${item.valorNuevo}`;
+  }
   if (item.valorAnterior === null && item.valorNuevo === null) return null;
   return `${item.valorAnterior ?? "Sin valor"} -> ${item.valorNuevo ?? "Sin valor"}`;
 }

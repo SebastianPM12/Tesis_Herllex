@@ -5,6 +5,7 @@ import { Badge } from "../common/Badge";
 import { Button } from "../common/Button";
 import { Card, CardBody, CardHeader } from "../common/Card";
 import { TicketAttachmentsPanel } from "./TicketAttachmentsPanel";
+import { TicketSolutionPanel } from "./TicketSolutionPanel";
 
 type BadgeTone = "blue" | "green" | "amber" | "rose" | "slate" | "violet" | "cyan";
 type CatalogKind = "category" | "priority" | "status";
@@ -107,7 +108,14 @@ export function TicketReadOnlyDetail({
               {showClient ? <Detail label="Cliente" value={ticket.cliente} /> : null}
               <Detail label="Solicitante" value={ticket.usuarioCreador} />
               <Detail label="Sistema" value={ticket.sistema} />
-              <div className={actionPanel ? "xl:hidden" : undefined}>
+              {!showInternalDetails ? <Detail label="Tecnico asignado" value={displayValue(ticket.tecnico, "Pendiente de asignacion")} /> : null}
+              {!showInternalDetails ? (
+                <>
+                  <CatalogDetail label="Categoria" value={ticket.categoriaFinal} fallback="Pendiente" kind="category" />
+                  <CatalogDetail label="Prioridad" value={ticket.prioridadFinal} fallback="Sin definir" kind="priority" />
+                </>
+              ) : null}
+              <div className={actionPanel && showInternalDetails ? "xl:hidden" : undefined}>
                 <CatalogDetail label="Estado" value={ticket.estado} fallback="Pendiente" kind="status" />
               </div>
               <Detail label="Creacion" value={formatDate(ticket.fechaCreacion)} />
@@ -163,14 +171,7 @@ export function TicketReadOnlyDetail({
         <div className="space-y-6">
           {actionPanel}
 
-          {showSolution ? (
-            <Card>
-              <CardHeader title="Solucion" description="Resultado final del caso." />
-              <CardBody>
-                <p className="whitespace-pre-line text-sm leading-6 text-slate-700">{displayValue(ticket.solucion, "Sin solucion registrada")}</p>
-              </CardBody>
-            </Card>
-          ) : null}
+          {showSolution ? <TicketSolutionPanel ticket={ticket} /> : null}
         </div>
       ) : null}
     </div>

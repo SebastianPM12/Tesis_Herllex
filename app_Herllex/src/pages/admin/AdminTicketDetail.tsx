@@ -6,15 +6,18 @@ import { EmptyState } from "../../components/common/EmptyState";
 import { ErrorState } from "../../components/common/ErrorState";
 import { PageHeader } from "../../components/common/PageHeader";
 import { Skeleton } from "../../components/common/Skeleton";
+import { ClientTicketClosurePanel } from "../../components/tickets/ClientTicketClosurePanel";
 import { TicketActionsPanel } from "../../components/tickets/TicketActionsPanel";
 import { TicketHistoryPanel } from "../../components/tickets/TicketHistoryPanel";
 import { TicketMlReviewDrawer } from "../../components/tickets/TicketMlReviewDrawer";
 import { TicketReadOnlyDetail } from "../../components/tickets/TicketReadOnlyDetail";
+import { useAuth } from "../../context/AuthContext";
 import { useTicketDataRefresh } from "../../hooks/useTicketDataRefresh";
 import { getApiErrorMessage, getTicketById } from "../../services/api";
 import type { TicketDetail } from "../../types/ticket";
 
 export default function AdminTicketDetail({ mode = "admin" }: { mode?: "admin" | "supervisor" }) {
+  const { user } = useAuth();
   const { id } = useParams();
   const [ticket, setTicket] = useState<TicketDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -64,7 +67,12 @@ export default function AdminTicketDetail({ mode = "admin" }: { mode?: "admin" |
         <>
           <TicketReadOnlyDetail
             ticket={ticket}
-            actionPanel={<TicketActionsPanel ticket={ticket} role={mode} onTicketUpdate={(updated) => setTicket(updated)} />}
+            actionPanel={<div className="space-y-6">
+              <TicketActionsPanel ticket={ticket} role={mode} onTicketUpdate={(updated) => setTicket(updated)} />
+              {mode === "admin" && user?.id === ticket.usuarioCreadorId ? (
+                <ClientTicketClosurePanel ticket={ticket} onTicketUpdate={setTicket} />
+              ) : null}
+            </div>}
             onReviewMl={mode === "supervisor" && Boolean(ticket.categoriaPredichaId || ticket.prioridadSugeridaId || ticket.tecnicoSugeridoId)
               ? () => setReviewOpen(true) : undefined}
           />

@@ -120,7 +120,7 @@ export default function ClientTickets() {
             <ErrorState message={errorMessage} onRetry={loadTickets} />
           </div>
         ) : loading ? (
-          <TableSkeleton rows={5} columns={8} />
+          <TableSkeleton rows={5} columns={7} />
         ) : tickets.length === 0 ? (
           <div className="p-5 pt-0">
             <EmptyState title="Sin tickets encontrados" description="Ajusta los filtros para ver mas resultados." onAction={clearFilters} actionLabel="Limpiar filtros" />

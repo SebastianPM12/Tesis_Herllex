@@ -34,7 +34,6 @@ class TicketListItem(BaseModel):
     prioridad_sugerida: str | None
     prioridad_final_id: int | None
     prioridad_final: str | None
-    area_sugerida: str | None
     tecnico_asignado_id: int | None
     tecnico: str | None
     tecnico_sugerido_id: int | None

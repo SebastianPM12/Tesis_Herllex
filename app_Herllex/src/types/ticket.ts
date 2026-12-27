@@ -82,7 +82,6 @@ export interface TicketListItem {
   prioridadSugerida: string | null;
   prioridadFinalId: string | null;
   prioridadFinal: string | null;
-  areaSugerida: string | null;
   tecnicoAsignadoId: string | null;
   tecnico: string | null;
   tecnicoSugeridoId: string | null;
@@ -101,7 +100,7 @@ export interface TicketListItem {
   fechaUltimaActualizacion: string;
 }
 
-export type TicketDetail = TicketListItem & { conformidadCorregibleHasta: string | null };
+export type TicketDetail = TicketListItem & { conformidadCorregibleHasta: string | null; historial: TicketHistoryItem[] };
 
 export interface TicketListFilters {
   page?: number;

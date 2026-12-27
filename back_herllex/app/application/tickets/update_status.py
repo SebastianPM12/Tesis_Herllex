@@ -31,7 +31,7 @@ class UpdateTicketStatus:
             return ResolveTicket(self.uow, self.now).execute(
                 ResolveTicketCommand(actor, ticket_id, command.solution or "")
             )
-        if normalized == TicketStatusName.CERRADO.value and actor.role is RoleName.CLIENTE:
+        if normalized == TicketStatusName.CERRADO.value and actor.role in {RoleName.CLIENTE, RoleName.ADMINISTRADOR}:
             return CustomerDecision(self.uow, self.now).execute(
                 TicketActorCommand(actor, ticket_id), conform=True
             )

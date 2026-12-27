@@ -48,6 +48,28 @@ function AuthLoadingScreen() {
   );
 }
 
+function SessionConnectionError() {
+  const { retrySession, logout } = useAuth();
+  return (
+    <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4">
+      <section role="alert" className="w-full max-w-md rounded-lg border border-slate-200 bg-white p-6 shadow-soft">
+        <h1 className="text-lg font-semibold text-slate-950">No pudimos verificar tu sesión</h1>
+        <p className="mt-2 text-sm text-slate-600">
+          No se pudo comprobar tu acceso con el servidor. Tu sesión sigue guardada. Inténtalo de nuevo en un momento.
+        </p>
+        <div className="mt-5 flex flex-wrap gap-3">
+          <button type="button" className="focus-ring rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700" onClick={() => void retrySession()}>
+            Reintentar
+          </button>
+          <button type="button" className="focus-ring rounded-md border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" onClick={logout}>
+            Cerrar sesión
+          </button>
+        </div>
+      </section>
+    </main>
+  );
+}
+
 function ProtectedRoute({ children, role }: { children: React.ReactNode; role: UserRole }) {
   const { user, isAuthenticated, isLoading } = useAuth();
   const location = useLocation();
@@ -78,6 +100,8 @@ function HomeRedirect() {
 }
 
 export default function AppRoutes() {
+  const { sessionError, isLoading } = useAuth();
+  if (sessionError && !isLoading) return <SessionConnectionError />;
   return (
     <Routes>
       <Route path="/" element={<HomeRedirect />} />

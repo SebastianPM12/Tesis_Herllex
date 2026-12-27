@@ -298,7 +298,7 @@ class SqlAlchemyTicketUnitOfWork:
         event: str,
         title: str,
         message: str,
-        ticket_id: int,
+        ticket_id: int | None,
     ) -> None:
         self.db.add(
             Notification(

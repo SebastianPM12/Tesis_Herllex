@@ -81,12 +81,21 @@ class SqlAlchemyAutomaticTicketAdapter:
         ticket.prioridad_final_id = priority_id
         ticket.tecnico_sugerido_id = suggested_technician_id
         ticket.tecnico_asignado_id = assigned_technician_id
-        category_probability = next(
-            (item.probability for item in prediction.category_probabilities if item.label == prediction.category), None
-        )
-        if category_probability is None:
-            raise ServiceUnavailableError("La prediccion automatica no produjo una categoria valida.")
-        ticket.confianza_clasificacion = Decimal(str(category_probability)).quantize(Decimal("0.0001"))
+        uses_margins = bool(prediction.category_margins and prediction.priority_margins)
+        if uses_margins:
+            if prediction.category_probabilities or prediction.priority_probabilities or not any(
+                item.label == prediction.category for item in prediction.category_margins
+            ) or not any(item.label == prediction.priority for item in prediction.priority_margins):
+                raise ServiceUnavailableError("La prediccion automatica no produjo resultados validos.")
+            # LinearSVC no entrega probabilidades calibradas: no publicar un margen como confianza.
+            ticket.confianza_clasificacion = None
+        else:
+            category_probability = next(
+                (item.probability for item in prediction.category_probabilities if item.label == prediction.category), None
+            )
+            if category_probability is None or prediction.category_margins or prediction.priority_margins:
+                raise ServiceUnavailableError("La prediccion automatica no produjo una categoria valida.")
+            ticket.confianza_clasificacion = Decimal(str(category_probability)).quantize(Decimal("0.0001"))
         ticket.estado_id = assigned.id
         ticket.fecha_clasificacion = predicted_at
         ticket.fecha_asignacion = predicted_at
@@ -97,9 +106,12 @@ class SqlAlchemyAutomaticTicketAdapter:
             fecha_prediccion=predicted_at,
             margenes={
                 "modelo": prediction.algorithm,
-                "tipo": "predict_proba",
-                "categoria": [{"etiqueta": item.label, "probabilidad": item.probability} for item in prediction.category_probabilities],
-                "prioridad": [{"etiqueta": item.label, "probabilidad": item.probability} for item in prediction.priority_probabilities],
+                "tipo": "mixto" if uses_margins else "predict_proba",
+                "tipos": {"categoria": "decision_function", "prioridad": "decision_function", "tecnicos": "predict_proba"} if uses_margins else None,
+                "categoria": ([{"etiqueta": item.label, "margen": item.margin} for item in prediction.category_margins]
+                              if uses_margins else [{"etiqueta": item.label, "probabilidad": item.probability} for item in prediction.category_probabilities]),
+                "prioridad": ([{"etiqueta": item.label, "margen": item.margin} for item in prediction.priority_margins]
+                              if uses_margins else [{"etiqueta": item.label, "probabilidad": item.probability} for item in prediction.priority_probabilities]),
                 "tecnicos": [{"etiqueta": item.label, "probabilidad": item.probability} for item in prediction.technician_ranking],
                 "asignacion_inicial": {
                     "tecnico_id": assigned_technician_id,
